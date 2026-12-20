@@ -13,7 +13,7 @@ describe("parseCV multi-format regression", () => {
     const cv = [
       "NUR SYUHADA",
       "Kemahiran", "AutoCAD, Revit, Archicad",
-      "Pengalaman Kerja", "Project Coordinator", "ABC Construction", "Jan 2021 - Present", "Managed project delivery and coordinated consultants.",
+      "Pengalaman Kerja", "Project Coordinator", "ABC Construction | Jan 2021 - Present", "Managed project delivery and coordinated consultants.",
       "Pendidikan", "Universiti Teknologi Malaysia", "Bachelor of Architecture",
       "Ringkasan", "Experienced built environment professional with strong project coordination background."
     ].join("\n");
@@ -43,9 +43,9 @@ describe("parseCV multi-format regression", () => {
   it("does not discard repeated section headings across a multi-page text stream", () => {
     const cv = [
       "MOHD ASYRAF",
-      "Work Experience", "Project Manager", "Alpha Sdn Bhd", "Jan 2020 - Dec 2021", "Delivered project milestones and managed stakeholders.",
+      "Work Experience", "Project Manager", "Alpha Sdn Bhd | Jan 2020 - Dec 2021", "Delivered project milestones and managed stakeholders.",
       "[[FOLIO_PAGE_2]]",
-      "Work Experience", "Senior Project Manager", "Beta Sdn Bhd", "Jan 2022 - Present", "Led multidisciplinary project teams and managed delivery."
+      "Work Experience", "Senior Project Manager", "Beta Sdn Bhd | Jan 2022 - Present", "Led multidisciplinary project teams and managed delivery."
     ].join("\n");
     const result = parseCV(cv, "Mohd Asyraf");
     expect(result.experience.length).toBeGreaterThanOrEqual(2);
