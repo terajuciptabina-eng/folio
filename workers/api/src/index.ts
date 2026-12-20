@@ -469,7 +469,7 @@ export default {
       let body: { slug?: string; name?: string; content?: unknown; claimToken?: string };
       try { body = await req.json() as typeof body; } catch { return json({ error: "Invalid JSON request." }, 400, origin); }
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
-      const slug = slugify(typeof body.slug === "string" ? body.slug : name);
+      let slug = slugify(typeof body.slug === "string" ? body.slug : name);
       if (!name || !slug || !body.content || typeof body.content !== "object" || Array.isArray(body.content)) {
         return json({ error: "A valid portfolio name and content are required." }, 400, origin);
       }
@@ -477,8 +477,20 @@ export default {
       if (new TextEncoder().encode(contentText).length > 1_000_000) return json({ error: "Portfolio content exceeds the 1 MB limit." }, 413, origin);
       try {
         const account = await currentAccount(req, env);
-        const existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
+        let existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
           .first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
+        // A name-based URL may already belong to another published CV. An anonymous
+        // first-time publish must still succeed: allocate a fresh public slug instead
+        // of treating the collision as a paid update to the existing portfolio.
+        if (existing && !account) {
+          const baseSlug = slug.slice(0, 40) || "portfolio";
+          for (let attempt = 0; attempt < 8 && existing; attempt++) {
+            slug = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
+            existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
+              .first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
+          }
+          if (existing) return json({ error: "Unable to generate an available portfolio link. Please try again." }, 409, origin);
+        }
         if (existing) {
           if (!account) return json({ error: "Sign in and subscribe to update a published portfolio." }, 401, origin);
           const activeSubscription = await env.DB.prepare("SELECT expires_at FROM subscriptions WHERE account_id=? AND status='active' AND expires_at>CURRENT_TIMESTAMP")
