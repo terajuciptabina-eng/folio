@@ -192,7 +192,7 @@ export default {
           const resetUrl=env.PUBLIC_BASE_URL+"/?reset="+encodeURIComponent(token);
           await sendAccountEmail(env,account.email,"Reset your Folio password",
             "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#172638'><h1>Reset your password</h1><p>Hello "+escapeHtml(account.full_name)+",</p><p>Use this link to choose a new password.</p><p><a href='"+resetUrl+"' style='display:inline-block;padding:13px 20px;background:#172638;color:#fff;text-decoration:none;border-radius:7px'>Reset password</a></p><p>This link expires in one hour. If you did not request this, ignore this email.</p></div>");
-        }catch{return json({error:"Password reset email is temporarily unavailable. Please try again later."},503,origin);}
+        }catch { /* Keep the response generic to avoid account enumeration. */ }
       }
       return json({message:"If a verified account exists for that email, password reset instructions have been sent."},200,origin);
     }
