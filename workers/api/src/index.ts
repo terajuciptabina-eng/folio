@@ -60,6 +60,16 @@ async function sendAccountEmail(env: Env, to: string, subject: string, html: str
   if (!response.ok) throw new Error("Email provider rejected the message.");
 }
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch] || ch));
+async function allowEmailRequest(env: Env, req: Request, purpose: string, email: string) {
+  const ip = req.headers.get("CF-Connecting-IP") || "unknown";
+  const keys = [await sha256(purpose+"|email|"+email), await sha256(purpose+"|ip|"+ip)];
+  const checks = await Promise.all(keys.map(key => env.DB.prepare("SELECT COUNT(*) AS total FROM auth_rate_limits WHERE key_hash=? AND created_at>datetime('now','-1 hour')")
+    .bind(key).first<{total:number}>()));
+  if (checks.some(row => (row?.total || 0) >= 5)) return false;
+  await env.DB.batch(keys.map(key => env.DB.prepare("INSERT INTO auth_rate_limits (id,key_hash) VALUES (?,?)").bind(crypto.randomUUID(),key)));
+  await env.DB.prepare("DELETE FROM auth_rate_limits WHERE created_at<datetime('now','-2 days')").run();
+  return true;
+}
 async function createAuthToken(env: Env, accountId: string, purpose: "verify_email" | "reset_password", ttlHours: number) {
   await env.DB.prepare("DELETE FROM auth_tokens WHERE account_id=? AND purpose=?").bind(accountId,purpose).run();
   const token = randomToken();
@@ -168,6 +178,7 @@ export default {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       let body:{email?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
       const email=String(body.email||"").trim().toLowerCase();
+      if(!await allowEmailRequest(env,req,"verify",email)) return json({message:"If an unverified account exists for that email, a new verification link has been sent."},200,origin);
       const account=await env.DB.prepare("SELECT id,full_name,email,email_verified_at FROM accounts WHERE email=? COLLATE NOCASE")
         .bind(email).first<{id:string;full_name:string;email:string;email_verified_at:string|null}>();
       if(account&&!account.email_verified_at){
@@ -184,6 +195,7 @@ export default {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       let body:{email?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
       const email=String(body.email||"").trim().toLowerCase();
+      if(!await allowEmailRequest(env,req,"reset",email)) return json({message:"If a verified account exists for that email, password reset instructions have been sent."},200,origin);
       const account=await env.DB.prepare("SELECT id,full_name,email FROM accounts WHERE email=? COLLATE NOCASE AND email_verified_at IS NOT NULL")
         .bind(email).first<{id:string;full_name:string;email:string}>();
       if(account){
