@@ -8,14 +8,16 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "typecheck:worker": "tsc --noEmit -p tsconfig.worker.json"
+    "typecheck:worker": "tsc --noEmit -p tsconfig.worker.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
     "mammoth": "^1.9.0",
     "pdfjs-dist": "^4.10.38",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "tesseract.js": "^6.0.1"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",
@@ -23,6 +25,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.7.3",
     "vite": "^6.0.7",
-    "@cloudflare/workers-types": "^5.20261217.1"
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "vitest": "^2.1.8"
   }
 }

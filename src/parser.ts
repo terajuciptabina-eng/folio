@@ -1,20 +1,51 @@
 import type { Portfolio } from "./types";
 
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+
+// Some designed PDFs encode a name as individually spaced glyphs
+// (for example "N U R  S Y U H A D A"). Preserve the wider gaps between
+// words while joining the letters inside each word.
+export const normalizeHeaderNameSpacing = (value: string) => {
+  const raw = value.trim();
+  if (!/(?:^|\s)(?:\p{L}\s+){2,}\p{L}/u.test(raw)) return clean(raw);
+  return raw.split(/\s{2,}/).map(part => part.replace(/\s+/g, "")).filter(Boolean).join(" ");
+};
+
 const isContact = (s: string) => /@|linkedin\.com|\+?\d[\d\s().-]{7,}\d/i.test(s);
 const slugify = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "my-portfolio";
 
+// Repair a PDF text-extraction split in common compound given names without
+// changing genuine middle initials or surname boundaries.
+export const normalizePersonName = (value: string) => {
+  const words = clean(value).split(" ").filter(Boolean);
+  for (let i = 0; i < words.length - 2; i++) {
+    if (/^nur$/i.test(words[i]) && /^[a-z]$/i.test(words[i + 1]) && /^[a-z]/i.test(words[i + 2])) {
+      words.splice(i + 1, 2, words[i + 1] + words[i + 2]);
+    }
+  }
+  return words.map(word => {
+    if (/^(bt|bin|binti)$/i.test(word)) return word.toUpperCase();
+    return word.toLowerCase().replace(/(^|[-'])\p{L}/gu, match => match.toUpperCase());
+  }).join(" ");
+};
+
+const formatProfessionalTitle = (value: string) => value
+  .toLowerCase()
+  .replace(/\b(bim|cad|it|hr|qa|qc|m&e|hvac|cfo|ceo)\b/gi, token => token.toUpperCase())
+  .replace(/(^|[\s/&(-])([\p{L}])/gu, (_match, separator, letter) => separator + letter.toUpperCase());
+
+
 const headingAliases: Record<string, string[]> = {
-  summary: ["summary", "professional summary", "profile", "professional profile", "about", "about me", "career profile", "executive summary", "objective", "career objective"],
-  experience: ["experience", "work experience", "professional experience", "employment history", "career history", "work history", "professional background", "employment experience"],
-  skills: ["skills", "key skills", "core skills", "technical skills", "technical skill", "personal skill", "personal skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency"],
-  education: ["education", "previous education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications"],
-  projects: ["projects", "selected projects", "project experience", "selected project experience", "portfolio", "key projects"],
-  certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials"],
-  courses: ["courses attended", "courses", "workshops", "professional development"],
-  languages: ["languages", "language proficiency"],
-  achievements: ["achievements", "awards", "honours", "honors", "awards and achievements"],
-  ignored: ["contact", "contact details", "reference", "references", "referees", "personal details"]
+  summary: ["summary", "professional summary", "profile", "professional profile", "about", "about me", "career profile", "executive summary", "objective", "career objective", "ringkasan", "profil", "profil profesional", "tentang saya", "matlamat kerjaya"],
+  experience: ["experience", "work experience", "professional experience", "employment history", "career history", "work history", "professional background", "employment experience", "pengalaman", "pengalaman kerja", "pengalaman profesional", "sejarah pekerjaan"],
+  skills: ["skills", "key skills", "core skills", "technical skills", "technical skill", "personal skill", "personal skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency", "bim delivery & technical scope", "technical scope", "kemahiran", "kemahiran utama", "kemahiran teknikal", "kompetensi", "kepakaran"],
+  education: ["education", "previous education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications", "education, credentials & software", "pendidikan", "kelayakan akademik", "latar belakang pendidikan"],
+  projects: ["projects", "selected projects", "project experience", "selected project experience", "portfolio", "key projects", "projek", "projek terpilih", "portfolio projek"],
+  certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials", "certification", "pensijilan", "lesen profesional", "kelayakan profesional"],
+  courses: ["courses attended", "courses", "workshops", "professional development", "kursus", "latihan", "bengkel"],
+  languages: ["languages", "language proficiency", "bahasa", "penguasaan bahasa"],
+  achievements: ["achievements", "awards", "honours", "honors", "awards and achievements", "pencapaian", "anugerah", "pengiktirafan"],
+  ignored: ["contact", "contact details", "reference", "references", "referees", "personal details", "hubungi", "maklumat peribadi", "rujukan", "pengadil"]
 };
 const normalHeading = (s: string) => clean(s).toLowerCase().replace(/[:|•·]/g, "").replace(/\s+/g, " ").trim();
 const headingKind = (line: string) => {
@@ -41,8 +72,10 @@ function collectSections(lines: string[]) {
   for (const raw of lines) {
     const line = clean(raw);
     if (!line) continue;
+    if (/^\[\[FOLIO_COLUMN_\d+\]\]$/.test(line)) { current = ""; continue; }
     const exactHeading = headingKind(line);
     if (exactHeading) { current = exactHeading; result[current] ||= []; continue; }
+    if (/^credentials recorded in original CV:/i.test(line)) { (result.education ||= []).push(line); continue; }
     const embedded = splitHeading(line);
     if (embedded) {
       if (embedded.before && current) (result[current] ||= []).push(embedded.before);
@@ -60,50 +93,61 @@ const dateRange = /(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|M
 const isDateLine = (s: string) => dateRange.test(s) && s.length < 90;
 const isLikelyHeading = (s: string) => Boolean(headingKind(s));
 const isBullet = (s: string) => /^[•●▪◦‣*-]\s*/.test(s);
-const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|assistant|officer|specialist|coordinator|administrator|engineer|developer|designer|consultant|teacher|lecturer|analyst|cashier|operator|caddie|intern|technician|nurse|chef|sales|marketing|accountant|surveyor|leader|associate|representative)\b/i.test(s);
+const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|assistant|officer|specialist|coordinator|administrator|engineer|developer|designer|consultant|teacher|lecturer|analyst|cashier|operator|caddie|intern|technician|nurse|chef|sales|marketing|accountant|surveyor|leader|associate|representative|team member|staff)\b/i.test(s);
 
 function parseExperience(lines: string[]): Portfolio["experience"] {
   const records: Portfolio["experience"] = [];
-  for (let i = 0; i < lines.length && records.length < 20; i++) {
-    const match = dateRange.exec(lines[i]);
-    if (!match) continue;
-    const date = match[0].trim();
-    const employerOnDateLine = clean(lines[i].slice(0, match.index).replace(/[|,;–—-]+$/g, ""));
-    let role = "", company = employerOnDateLine;
-    // In column-based PDFs the employer and date commonly share one line,
-    // with the job title immediately above. Never infer a title from older
-    // responsibility lines several rows earlier.
+  const currentPositionPattern = /\bcurrent position\b/i;
+  const isExperienceMarker = (line: string) => dateRange.test(line) || currentPositionPattern.test(clean(line));
+  for (let i = 0; i < lines.length && records.length < 30; i++) {
+    const line = clean(lines[i]);
+    const match = dateRange.exec(line);
+    const currentMatch = currentPositionPattern.exec(line);
+    if (!match && !currentMatch) continue;
+    const dates = match ? match[0].trim() : "Current position";
+    const markerIndex = match ? match.index : currentMatch!.index;
+    const companyOnDateLine = clean(clean(line.slice(0, markerIndex)).replace(/[|,;–—-]+$/g, ""));
     const previous = i > 0 ? clean(lines[i - 1]) : "";
-    if (previous && !dateRange.test(previous) && !isLikelyHeading(previous) &&
-        !isBullet(previous) && !isContact(previous) && previous.length <= 110 &&
-        (looksLikeRole(previous) || /\b(quantity surveyor|personnel|mystep|intern|graduate)\b/i.test(previous))) {
-      role = previous;
-    }
+    const previousTwo = i > 1 ? clean(lines[i - 2]) : "";
+    const next = i + 1 < lines.length ? clean(lines[i + 1]) : "";
+    let role = "";
+    let company = companyOnDateLine;
+
+    if (previous && looksLikeRole(previous) && !isBullet(previous) && !isContact(previous)) role = previous;
+    else if (!company && previous && !isExperienceMarker(previous) && !isLikelyHeading(previous) && !isBullet(previous) && !isContact(previous)) company = previous;
+
+    if (!role && !companyOnDateLine && previous && previous.length < 100 && !looksLikeRole(previous) && !/[.!?]$/.test(previous) && previousTwo && looksLikeRole(previousTwo) && !isBullet(previousTwo)) role = previousTwo;
+    if (!company && next && !looksLikeRole(next) && !isBullet(next) && !isContact(next) && !isLikelyHeading(next)) company = next;
+    if (!role && next && looksLikeRole(next) && !isBullet(next)) role = next;
+
     const details: string[] = [];
     let nextDate = i + 1;
-    while (nextDate < lines.length && !dateRange.test(lines[nextDate]) && !isLikelyHeading(lines[nextDate])) nextDate++;
-    let detailEnd = nextDate;
-    if (nextDate < lines.length && nextDate - (i + 1) >= 2) {
-      const possibleRole = lines[nextDate - 2], possibleEmployer = lines[nextDate - 1];
-      if (!isBullet(possibleRole) && !isBullet(possibleEmployer) &&
-          possibleRole.length < 100 && possibleEmployer.length < 130 &&
-          (looksLikeRole(possibleRole) || possibleEmployer.includes("|"))) detailEnd -= 2;
-    }
-    for (let j = i + 1; j < detailEnd; j++) {
-      const rawItem = lines[j], item = stripBullet(rawItem);
-      if (item.length <= 12 || isContact(item)) continue;
+    while (nextDate < lines.length && !isExperienceMarker(lines[nextDate]) && !isLikelyHeading(lines[nextDate])) nextDate++;
+    for (let j = i + 1; j < nextDate; j++) {
+      const rawItem = clean(lines[j]);
+      const following = j + 1 < lines.length ? clean(lines[j + 1]) : "";
+      // A role immediately before the next dated employer belongs to the next record,
+      // not to the preceding role's description.
+      if (rawItem !== role && looksLikeRole(rawItem) && following && (isExperienceMarker(following) || (j + 2 < lines.length && isExperienceMarker(lines[j + 2])))) break;
+      const item = stripBullet(rawItem);
+      if (!item || item.length <= 8 || isContact(item)) continue;
+      if (item === role || item === company || /^current position$/i.test(item)) continue;
       if (isBullet(rawItem) || !details.length) details.push(item);
       else details[details.length - 1] += " " + item;
     }
-    if (role || company) records.push({ role: role || company, company: company || "", dates: date, description: details.join(" • ").slice(0, 1200) });
+    if (role || company) records.push({
+      role: role || company,
+      company: company || "",
+      dates,
+      description: details.join(" • ").slice(0, 1600)
+    });
   }
   return records;
 }
-
-export function parseCV(text: string): Portfolio {
+export function parseCV(text: string, detectedName = ""): Portfolio {
   // Keep original spacing for name recovery: clean() collapses the double-space
   // word boundaries used by letter-spaced PDF headings/names.
-  const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(line => Boolean(line) && !/^\[\[FOLIO_PAGE_\d+\]\]$/.test(line));
   const lines = rawLines.map(clean).filter(Boolean);
   const sections = collectSections(lines);
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
@@ -113,24 +157,24 @@ export function parseCV(text: string): Portfolio {
 
   // parseCV deliberately does not guess a name from the whole document.
   // Reference contacts and referees can contain perfectly valid human names.
-  const rawName = "Your Name";
-  const name = rawName;
+  const name = normalizePersonName(detectedName);
+  if (!name || /^your name$/i.test(name)) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon dipaparkan dengan jelas pada bahagian atas CV.");
 
   // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
   const headlineCandidates = lines.filter(l =>
     l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
     !isBullet(l) && !isLikelyHeading(l) &&
     !/[&,/\\-]$/.test(l) &&
-    !/^(skills|experience|education|summary|years of experience)\\b/i.test(l) &&
-    /\\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\\b/i.test(l)
+    !/^(skills|experience|education|summary|years of experience)\b/i.test(l) &&
+    /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)
   );
   const summarySource = (sections.summary || []).join(" ");
   const roleHeadline = lines.find(l => /^QUANTITY SURVEYOR$/i.test(l.trim())) || lines.find(l => /\b(SOFTWARE ENGINEER|SOFTWARE DEVELOPER|ARCHITECT|CIVIL ENGINEER|PROJECT MANAGER|ACCOUNTANT|TEACHER|LECTURER|NURSE)\b/i.test(l) && l.length <= 90 && l !== name) || "";
-  const headline = roleHeadline || headlineCandidates[0] ||
+  const headline = formatProfessionalTitle(roleHeadline || headlineCandidates[0] ||
     (/customer service/i.test(summarySource) && /operations/i.test(summarySource) ? "Customer Service & Operations Professional" :
      /quantity surveying/i.test(summarySource) ? "Quantity Surveying Professional" :
      /construction/i.test(summarySource) ? "Construction Professional" :
-     "Professional Portfolio");
+     "Professional Portfolio"));
 
   // Only use content explicitly inside ABOUT / PROFILE / SUMMARY.
   // Never use the whole-document fallback: it pulls awards, courses and contacts
@@ -142,27 +186,31 @@ export function parseCV(text: string): Portfolio {
   for (const raw of sections.skills || []) {
     const line = clean(raw);
     if (!line) continue;
-    if (isBullet(line) || !skillLines.length) skillLines.push(stripBullet(line));
+    if (isBullet(line) || !skillLines.length || !/[&,/,-]\s*$/.test(skillLines[skillLines.length - 1]) && !/\b(?:and|or)\s*$/i.test(skillLines[skillLines.length - 1])) skillLines.push(stripBullet(line));
     else skillLines[skillLines.length - 1] += " " + line;
   }
-  const skills = [...new Set(skillLines.flatMap(line => line.split(/[,;|•]/).map(clean))
-    .filter(line => line.length >= 2 && line.length <= 90 && !isLikelyHeading(line)))].slice(0, 30);
+  const softwareSkills = (sections.education || [])
+    .filter(x => /^software:/i.test(x))
+    .map(x => clean(x.replace(/^software:\s*/i, "")))
+    .flatMap(line => line.split(/[·,;|]/).map(clean));
+  const skillCandidates = [...skillLines.flatMap(line => line.split(/[,;|•]/).map(clean)), ...softwareSkills];
+  const skills = [...new Set(skillCandidates.filter(line => line.length >= 2 && line.length <= 90 && !isLikelyHeading(line)))].slice(0, 30);
 
   let experience = parseExperience(sections.experience || []);
   if (!experience.length && lines.some(isDateLine)) experience = parseExperience(lines);
 
-  const educationLines = (sections.education || []).map(stripBullet).filter(x => x.length > 4);
+  const educationLines = (sections.education || []).filter(x => !/(credentials recorded in original CV:|^credentials:|^software:|^industry engagement:)/i.test(x)).map(stripBullet).filter(x => x.length > 4);
   const educationGroups: string[] = [];
   for (const line of educationLines) {
-    if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah)\\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
+    if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah|certificate|sijil|diploma|bachelor|master|phd|spm|pmr|upsr|stpm)\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
     else educationGroups[educationGroups.length - 1] += " • " + line;
   }
   const education = educationGroups.slice(0, 8);
   const courses = [...new Set((sections.courses || []).map(stripBullet).filter(x => x.length > 3))].slice(0, 20);
   const projects = (sections.projects || []).map(stripBullet).filter(x => x.length > 5).slice(0, 12).map(name => ({ name, description: "" }));
-  const credentials = (sections.certifications || []).map(stripBullet).filter(x => x.length > 4);
+  const credentials = [...(sections.certifications || []), ...(sections.education || []).filter(x => /^(credentials recorded in original CV:|credentials:)/i.test(x))].map(stripBullet).filter(x => x.length > 4);
   const languageSkills = (sections.languages || []).map(stripBullet).filter(x => x.length > 1);
-  const enrichedSkills = [...new Set([...skills, ...credentials.map(x => "Certification: " + x), ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
+  const enrichedSkills = [...new Set([...skills, ...credentials.map(x => "Certification: " + x.replace(/^credentials recorded in original CV:\s*/i, "")), ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
 
   const upper = text.toLowerCase();
   const template: Portfolio["template"] =
@@ -171,7 +219,7 @@ export function parseCV(text: string): Portfolio {
     /software engineer|software developer|programming|javascript|python|full[- ]stack developer/.test(upper) ? "developer" :
     "professional";
 
-  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, achievements, skills: enrichedSkills, experience, education: [...education, ...credentials.map(x => "Certification: " + x)].slice(0, 20), courses, projects, sourceText: text, slug: slugify(name), template };
+  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, achievements, skills: enrichedSkills, experience, education: education.slice(0, 20), courses, projects, sourceText: text, slug: slugify(name), template };
 }
 
 
@@ -192,7 +240,7 @@ const looksLikePersonName = (value: string) => {
  * This prevents a referee or contact name later in a two-column CV from becoming
  * the portfolio owner's name.
  */
-export async function extractCVName(file: File): Promise<string> {
+export async function extractCVName(file: File, extractedText = ""): Promise<string> {
   const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
   if (isPdf) {
     const pdfjs = await import("pdfjs-dist");
@@ -203,24 +251,33 @@ export async function extractCVName(file: File): Promise<string> {
     const pageHeight = Math.abs(page.view[3] - page.view[1]) || 800;
     const headerItems = content.items
       .filter((item): item is typeof item & { str: string; transform: number[]; width?: number } => "str" in item && "transform" in item)
-      .map(item => ({ text: item.str.trim(), x: item.transform[4], y: pageTop - item.transform[5] }))
-      .filter(item => item.text && item.y >= -2 && item.y <= pageHeight * 0.35);
-    const rows: { y: number; parts: { x: number; text: string }[] }[] = [];
+      .map(item => ({ text: item.str.trim(), x: item.transform[4], y: pageTop - item.transform[5], size: Math.hypot(item.transform[0] || 0, item.transform[1] || 0) }))
+      .filter(item => item.text && item.y >= -2 && item.y <= pageHeight * 0.9);
+    const rows: { y: number; size: number; parts: { x: number; text: string }[] }[] = [];
     for (const item of headerItems) {
       let row = rows.find(candidate => Math.abs(candidate.y - item.y) <= 3);
-      if (!row) { row = { y: item.y, parts: [] }; rows.push(row); }
+      if (!row) { row = { y: item.y, size: item.size, parts: [] }; rows.push(row); }
+      else row.size = Math.max(row.size, item.size);
       row.parts.push({ x: item.x, text: item.text });
     }
-    const candidates = rows
-      .sort((x, y) => x.y - y.y)
-      .map(row => row.parts.sort((x, y) => x.x - y.x).map(part => part.text).join(" "))
-      .map(clean)
-      .filter(looksLikePersonName);
-    const candidate = candidates[0] || "";
+    const orderedRows = rows.sort((x, y) => x.y - y.y).map(row => ({
+      y: row.y,
+      size: row.size,
+      text: normalizeHeaderNameSpacing(row.parts.sort((x, y) => x.x - y.x).map(part => part.text).join(" "))
+    }));
+    const candidates = orderedRows.map((row, index) => {
+      const next = orderedRows[index + 1];
+      const combined = next && Math.abs(next.y - row.y) <= Math.max(row.size, next.size) * 1.8
+        ? clean(row.text + " " + next.text)
+        : row.text;
+      return { text: looksLikePersonName(combined) ? combined : row.text, size: row.size, y: row.y };
+    }).filter(item => looksLikePersonName(item.text)).sort((x, y) => y.size - x.size || x.y - y.y);
+    const candidate = candidates[0]?.text || "";
     if (candidate) return candidate.toLowerCase()
       .replace(/(^|[\s'-])([\p{L}])/gu, (_m, sep, letter) => sep + letter.toUpperCase())
       .replace(/\b(Bin|Binti|Bt)\b/g, word => word.toUpperCase());
-    return "";
+    const fallback = extractedText.split(/\r?\n/).map(clean).filter(Boolean).filter(looksLikePersonName);
+    return fallback[0] || "";
   }
   if (file.name.toLowerCase().endsWith(".docx")) {
     const mammoth = await import("mammoth");
@@ -298,12 +355,34 @@ export async function readCV(file: File): Promise<string> {
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
     const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
     const pages: string[] = [];
+    let ocrWorker: any = null;
+    try {
     for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
       const page = await pdf.getPage(pageNo);
       const content = await page.getTextContent();
       const items = content.items.filter((item): item is typeof item & { str: string; transform: number[]; width?: number } => "str" in item && "transform" in item)
         .map(item => ({ text: item.str, x: item.transform[4], y: item.transform[5], width: Math.max(item.width || 0, item.str.length * 2) }))
         .filter(item => item.text.trim());
+      const pageTextLength = items.reduce((total, item) => total + item.text.trim().length, 0);
+      if (pageTextLength < 55) {
+        if (!ocrWorker) {
+          const { createWorker } = await import("tesseract.js");
+          ocrWorker = await createWorker("eng+msa");
+        }
+        const viewport = page.getViewport({ scale: 2 });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Unable to prepare this CV for reading.");
+        await page.render({ canvasContext: context, viewport }).promise;
+        const result = await ocrWorker.recognize(canvas);
+        const recognized = result.data.text.trim();
+        if (recognized) {
+          pages.push("\n[[FOLIO_PAGE_" + pageNo + "]]\n[[FOLIO_COLUMN_1]]\n" + recognized);
+          continue;
+        }
+      }
       const pageWidth = Math.abs(page.view[2] - page.view[0]) || 600;
       const pageHeight = Math.abs(page.view[3] - page.view[1]) || 800;
       const bandHeight = 12;
@@ -365,9 +444,13 @@ export async function readCV(file: File): Promise<string> {
           }).join("").replace(/\s+/g, " ").trim();
         }).filter(Boolean);
       };
-      pages.push(columns.flatMap(readColumn).join("\n"));
+      // Preserve page-local column boundaries; the parser starts a fresh section context for each column.
+      pages.push(columns.map((column, index) => "[[FOLIO_COLUMN_" + (index + 1) + "]]\n" + readColumn(column).join("\n")).filter(Boolean).join("\n"));
     }
-    return pages.join("\n\n");
+    } finally {
+      if (ocrWorker) await ocrWorker.terminate();
+    }
+    return pages.map((page, index) => page.startsWith("\n[[FOLIO_PAGE_") ? page : "\n[[FOLIO_PAGE_" + (index + 1) + "]]\n" + page).join("\n");
   }
   if (file.name.toLowerCase().endsWith(".docx")) {
     const mammoth = await import("mammoth");
