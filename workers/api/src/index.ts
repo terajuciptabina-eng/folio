@@ -48,6 +48,24 @@ export default {
         return json({ error: "Unable to save this portfolio right now." }, 500, origin);
       }
     }
+    if (path.startsWith("/og/") && path.endsWith(".jpg") && req.method === "GET") {
+      const slug = path.slice(4, -4);
+      if (!/^[a-z0-9-]{1,48}$/.test(slug)) return new Response("Not found", { status: 404 });
+      const row = await env.DB.prepare("SELECT content FROM portfolios WHERE slug=? AND published=1").bind(slug).first<{ content: string }>();
+      if (!row) return new Response("Not found", { status: 404 });
+      try {
+        const data = JSON.parse(row.content) as { photoUrl?: string };
+        const match = data.photoUrl?.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\\s]+)$/i);
+        if (!match) return new Response("Profile image not found", { status: 404 });
+        const mime = match[1].toLowerCase() === "jpg" ? "image/jpeg" : "image/" + match[1].toLowerCase();
+        const binary = atob(match[2].replace(/\\s/g, ""));
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return new Response(bytes, { headers: { "Content-Type": mime, "Content-Length": String(bytes.length), "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" } });
+      } catch {
+        return new Response("Profile image unavailable", { status: 404 });
+      }
+    }
     if (path.startsWith("/og/") && path.endsWith(".svg") && req.method === "GET") {
       const slug = path.slice(4, -4);
       if (!/^[a-z0-9-]{1,48}$/.test(slug)) return new Response("Not found", { status: 404 });
@@ -106,10 +124,14 @@ export default {
         const fallbackOgImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.svg`;
         let socialImage = fallbackOgImage;
         if (data.photoUrl) {
-          try {
-            const candidate = new URL(data.photoUrl, env.PUBLIC_BASE_URL);
-            if (candidate.protocol === "https:" || candidate.protocol === "http:") socialImage = candidate.href;
-          } catch { /* Use the generated Folio preview image. */ }
+          if (/^data:image\\/(jpeg|jpg|png|webp);base64,/i.test(data.photoUrl)) {
+            socialImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg`;
+          } else {
+            try {
+              const candidate = new URL(data.photoUrl, env.PUBLIC_BASE_URL);
+              if (candidate.protocol === "https:" || candidate.protocol === "http:") socialImage = candidate.href;
+            } catch { /* Use the generated Folio preview image. */ }
+          }
         }
         const projectMarkup = list(projects,(x,i)=>`<article class="work-card"><div class="work-art art-${i%4}"><span>0${i+1}</span><b>${esc(x.name)}</b><i>SELECTED WORK</i></div><div class="work-copy"><div><span class="eyebrow">PROJECT / 0${i+1}</span><h3>${esc(x.name)}</h3></div>${x.description?`<p>${esc(x.description)}</p>`:""}</div></article>`);
         const careerMarkup = list(experience,(x,i)=>`<article class="career-row"><div class="career-index">0${i+1}</div><div class="career-main"><div class="career-date">${esc(x.dates)}</div><h3>${esc(x.role || x.company)}</h3><div class="career-company">${esc(x.company)}</div>${x.description?`<ul class="career-points">${x.description.split(" • ").map(point=>`<li>${esc(point)}</li>`).join("")}</ul>`:""}</div></article>`);
