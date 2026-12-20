@@ -55,7 +55,7 @@ export default function App() {
   }
   const escapeHtml=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
   return <main className="shell">
-    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span className="nav-note"><span className="live-dot"/> AI PORTFOLIO STUDIO</span></nav>
+    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span></nav>
     <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically.</p>
       <label className="upload-card" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void handleFile(e.dataTransfer.files[0]);}}>
         <input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>void handleFile(e.target.files?.[0])}/>
@@ -71,7 +71,7 @@ export default function App() {
       <div className="actions"><button className="primary" onClick={()=>void publish()}><Globe2 size={17}/> {published?"Published":"Publish portfolio"} <ArrowRight size={16}/></button><button className="secondary" onClick={download}><Download size={17}/> Export HTML</button></div>
       {published&&<div className="published"><Check size={17}/><span><b>Portfolio published.</b><small><a href={"/"+portfolio.slug}>folio.hellogomogie.com/{portfolio.slug}</a></small></span></div>}
     </section>}
-    <section className="how"><div className="eyebrow">THE SIMPLE WAY TO STAND OUT</div><div className="steps"><div><b>01</b><h3>Upload</h3><p>Give Folio your existing CV.</p></div><div><b>02</b><h3>AI creates</h3><p>Your story is organised into a professional portfolio.</p></div><div><b>03</b><h3>Go live</h3><p>Get a shareable digital presence.</p></div></div></section>
+    <section className="how"><div className="eyebrow">THE SIMPLE WAY TO STAND OUT</div><div className="steps"><div><b>01</b><h3>Upload</h3><p>Give Folio your existing CV.</p></div><div><b>02</b><h3>Organise</h3><p>Your story is organised into a professional portfolio.</p></div><div><b>03</b><h3>Go live</h3><p>Get a shareable digital presence.</p></div></div></section>
     <footer><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer>
   </main>;
 }
