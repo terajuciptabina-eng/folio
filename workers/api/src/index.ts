@@ -213,7 +213,7 @@ export default {
     const url = new URL(req.url), path = url.pathname;
     if (path === "/api/health" && req.method === "GET") return json({ ok: true, service: "folio-api" }, 200, origin);
 
-    const oauthMatch=path.match(/^\\/api\\/auth\\/oauth\\/(google|facebook)(?:\\/callback)?$/);
+    const oauthMatch=path.match(/^\/api\/auth\/oauth\/(google|facebook)(?:\/callback)?$/);
     if(oauthMatch&&req.method==="GET"){
       const provider=oauthMatch[1] as "google"|"facebook";
       return path.endsWith("/callback")?oauthCallback(req,env,provider):oauthStart(req,env,provider);
