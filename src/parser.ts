@@ -22,11 +22,52 @@ const headingKind = (line: string) => {
 function collectSections(lines: string[]) {
   const result: Record<string, string[]> = {};
   let current = "";
+  const headingNames = Object.entries(headingAliases)
+    .flatMap(([kind, aliases]) => aliases.map(alias => ({ kind, alias })))
+    .sort((a, b) => b.alias.length - a.alias.length);
+  const splitHeading = (line: string) => {
+    for (const entry of headingNames) {
+      const escaped = entry.alias.replace(/[.*+?^${}()|[\]\\]/g, "\\function collectSections(lines: string[]) {
+  const result: Record<string, string[]> = {};
+  let current = "";
   for (const raw of lines) {
     const line = clean(raw);
     if (!line) continue;
     const heading = headingKind(line);
     if (heading) { current = heading; result[current] ||= []; continue; }
+    if (/^(references available upon request|referees available upon request)$/i.test(line)) { current = ""; continue; }
+    if (current) (result[current] ||= []).push(line);
+  }
+  return result;
+}").replace(/\\s+/g, "\\\\s+");
+      const match = new RegExp("(^|\\\\s)(" + escaped + ")(?=$|\\\\s|:)", "i").exec(line);
+      if (!match) continue;
+      const headingText = match[2];
+      // Embedded headings in exported PDFs are commonly uppercase and share a visual row
+      // with the final words of the preceding section.
+      if (match.index > 0 && headingText !== headingText.toUpperCase()) continue;
+      const start = match.index + match[1].length;
+      return {
+        before: line.slice(0, start).trim(),
+        kind: entry.kind,
+        after: line.slice(start + headingText.length).replace(/^[:\\s]+/, "").trim()
+      };
+    }
+    return null;
+  };
+  for (const raw of lines) {
+    const line = clean(raw);
+    if (!line) continue;
+    const exactHeading = headingKind(line);
+    if (exactHeading) { current = exactHeading; result[current] ||= []; continue; }
+    const embedded = splitHeading(line);
+    if (embedded) {
+      if (embedded.before && current) (result[current] ||= []).push(embedded.before);
+      current = embedded.kind;
+      result[current] ||= [];
+      if (embedded.after) result[current].push(embedded.after);
+      continue;
+    }
     if (/^(references available upon request|referees available upon request)$/i.test(line)) { current = ""; continue; }
     if (current) (result[current] ||= []).push(line);
   }
@@ -90,8 +131,10 @@ export function parseCV(text: string): Portfolio {
   const headline = lines.find(l => l !== name && l.length >= 8 && l.length <= 100 && !isContact(l) &&
     /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)) || "Professional Portfolio";
 
+  const introBoundary = lines.findIndex(line => headingKind(line) === "experience" || headingKind(line) === "skills" || headingKind(line) === "education" || isDateLine(line));
+  const introLines = introBoundary >= 0 ? lines.slice(0, introBoundary) : lines;
   const summary = (sections.summary || []).map(stripBullet).filter(x => x.length > 25).join(" ").slice(0, 1800) ||
-    lines.filter(l => l !== name && l !== headline && !isContact(l) && l.length > 75 && !isLikelyHeading(l)).slice(0, 3).join(" ");
+    introLines.filter(l => l !== name && l !== headline && !isContact(l) && l.length > 75 && !isLikelyHeading(l)).slice(0, 3).join(" ");
 
   const skills = [...new Set((sections.skills || []).map(stripBullet)
     .flatMap(line => line.split(/[,;|•]/).map(clean))
