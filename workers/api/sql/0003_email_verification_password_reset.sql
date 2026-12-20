@@ -10,3 +10,10 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_account_purpose ON auth_tokens(account_id,purpose);
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_expiry ON auth_tokens(expires_at);
+
+CREATE TABLE IF NOT EXISTS auth_rate_limits (
+  id TEXT PRIMARY KEY,
+  key_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_key_time ON auth_rate_limits(key_hash,created_at);
