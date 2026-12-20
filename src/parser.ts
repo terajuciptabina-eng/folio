@@ -4,82 +4,99 @@ const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 const isContact = (s: string) => /@|linkedin\.com|\+?\d[\d\s().-]{7,}\d/i.test(s);
 const slugify = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "my-portfolio";
 
-function section(text: string, headings: string[]) {
-  const lines = text.split(/\r?\n/);
-  const start = lines.findIndex(l => headings.some(h => l.trim().toLowerCase() === h.toLowerCase()));
-  if (start < 0) return "";
-  const out: string[] = [];
-  for (let i = start + 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (/^(professional experience|career history|experience|education|skills|core capabilities|selected project experience|projects|software|credentials|contact)/i.test(line)) break;
-    if (line) out.push(line);
+const headingAliases: Record<string, string[]> = {
+  summary: ["summary", "professional summary", "profile", "professional profile", "about me", "career profile", "executive summary", "objective", "career objective"],
+  experience: ["experience", "work experience", "professional experience", "employment history", "career history", "work history", "professional background", "employment experience"],
+  skills: ["skills", "key skills", "core skills", "technical skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency"],
+  education: ["education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications"],
+  projects: ["projects", "selected projects", "project experience", "selected project experience", "portfolio", "key projects"],
+  certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials", "training", "courses"],
+  languages: ["languages", "language proficiency"]
+};
+const normalHeading = (s: string) => clean(s).toLowerCase().replace(/[:|•·]/g, "").replace(/\s+/g, " ").trim();
+const headingKind = (line: string) => {
+  const n = normalHeading(line);
+  for (const [kind, aliases] of Object.entries(headingAliases)) if (aliases.includes(n)) return kind;
+  return "";
+};
+function collectSections(lines: string[]) {
+  const result: Record<string, string[]> = {};
+  let current = "";
+  for (const raw of lines) {
+    const line = clean(raw);
+    if (!line) continue;
+    const heading = headingKind(line);
+    if (heading) { current = heading; result[current] ||= []; continue; }
+    if (/^(references available upon request|referees available upon request)$/i.test(line)) { current = ""; continue; }
+    if (current) (result[current] ||= []).push(line);
   }
-  return out.join("\n");
+  return result;
+}
+const stripBullet = (s: string) => clean(s.replace(/^[•●▪◦‣*-]\s*/, ""));
+const dateRange = /(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2}\s*(?:[-–—]|to)\s*(?:present|current|now|(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2})/i;
+const isDateLine = (s: string) => dateRange.test(s) && s.length < 90;
+const isLikelyHeading = (s: string) => Boolean(headingKind(s));
+const isBullet = (s: string) => /^[•●▪◦‣*-]\s*/.test(s);
+const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|assistant|officer|specialist|coordinator|administrator|engineer|developer|designer|consultant|teacher|lecturer|analyst|cashier|operator|caddie|intern|technician|nurse|chef|sales|marketing|accountant|leader|associate|representative)\b/i.test(s);
+
+function parseExperience(lines: string[]): Portfolio["experience"] {
+  const records: Portfolio["experience"] = [];
+  for (let i = 0; i < lines.length && records.length < 20; i++) {
+    if (!isDateLine(lines[i])) continue;
+    const before: string[] = [];
+    for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
+      if (isDateLine(lines[j]) || isLikelyHeading(lines[j]) || isBullet(lines[j])) break;
+      before.unshift(lines[j]);
+      if (before.length >= 2) break;
+    }
+    let role = "", company = "";
+    if (before.length >= 2) {
+      const first = before[before.length - 2], second = before[before.length - 1];
+      if (looksLikeRole(first) || !looksLikeRole(second)) { role = first; company = second; }
+      else { company = first; role = second; }
+    } else if (before.length === 1) role = before[0];
+    const details: string[] = [];
+    for (let j = i + 1; j < lines.length && !isDateLine(lines[j]) && !isLikelyHeading(lines[j]); j++) {
+      const item = stripBullet(lines[j]);
+      if (item.length > 18 && !isContact(item)) details.push(item);
+    }
+    if (role || company) records.push({ role: role || company, company: company || "", dates: lines[i], description: details.join(" ").slice(0, 1200) });
+  }
+  return records;
 }
 
 export function parseCV(text: string): Portfolio {
   const lines = text.split(/\r?\n/).map(clean).filter(Boolean);
+  const sections = collectSections(lines);
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   const phone = text.match(/(?:\+?\d[\d\s().-]{7,}\d)/)?.[0]?.trim() || "";
   const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s|]+/i)?.[0] || "";
   const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?/i)?.[0] || "";
 
-  const nameCandidates = lines.filter(l =>
-    /^[A-Z][A-Z .'-]{5,}$/.test(l) &&
-    !/\b(CV|RESUME|CURRICULUM VITAE|EXECUTIVE PROFILE|PROFESSIONAL PROFILE)\b/i.test(l) &&
-    !isContact(l) && l.split(/\s+/).length >= 2 && l.length <= 70
-  );
-  const binIndex = lines.findIndex(l =>
-    /^[A-Z][A-Z .'-]{5,}$/.test(l) &&
-    /\b(BIN|BINTI)\b/i.test(l) &&
-    !/\b(CV|RESUME|CURRICULUM VITAE|EXECUTIVE PROFILE|PROFESSIONAL PROFILE)\b/i.test(l)
-  );
-  const binLine = binIndex >= 0 ? lines[binIndex] : "";
-  const precedingNameLine = binIndex > 0 ? lines[binIndex - 1] : "";
-  const joinedFullName = binLine && /^[A-Z][A-Z .'-]{5,}$/.test(precedingNameLine) &&
-    !isContact(precedingNameLine) &&
-    !/\b(CV|RESUME|CURRICULUM VITAE|EXECUTIVE PROFILE|PROFESSIONAL PROFILE)\b/i.test(precedingNameLine)
-      ? [precedingNameLine, binLine].join(" ")
-      : "";
-  const nameLine = joinedFullName || nameCandidates.find(l => /\b(BIN|BINTI)\b/i.test(l)) || nameCandidates[0] || lines.find(l => l.length <= 55 && !isContact(l)) || "Your Name";
-  const name = clean(nameLine.replace(/\s+(BIN|BINTI)\s+/i, " $1 "));
+  const nameIndex = lines.findIndex(l => /\b(BIN|BINTI)\b/i.test(l) && /^[A-Z][A-Z .'-]{4,}$/i.test(l));
+  const preceding = nameIndex > 0 ? lines[nameIndex - 1] : "";
+  const nameCandidates = lines.filter(l => /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) && l.split(/\s+/).length >= 2 && l.length <= 70 && !isLikelyHeading(l));
+  const joined = nameIndex >= 0 && /^[A-Z][A-Z .'-]{5,}$/.test(preceding) ? preceding + " " + lines[nameIndex] : "";
+  const name = clean((joined || nameCandidates[0] || lines.find(l => l.length <= 55 && !isContact(l) && !isLikelyHeading(l)) || "Your Name").replace(/\s+(BIN|BINTI)\s+/i, " $1 "));
 
-  const headlineLine = lines.find(l =>
-    l !== nameLine && l.length >= 8 && l.length <= 90 && !isContact(l) &&
-    !/\b(CV|RESUME|CURRICULUM VITAE|@|linkedin)\b/i.test(l) &&
-    /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION)\b/i.test(l)
-  );
-  const headline = headlineLine || "Professional Portfolio";
-  const summary = section(text, ["Summary", "Executive profile", "Professional summary", "Profile", "About me"]) ||
-    lines.filter(l => l !== nameLine && l !== headline && !isContact(l) && l.length > 55).slice(0, 3).join(" ");
+  const headline = lines.find(l => l !== name && l.length >= 8 && l.length <= 100 && !isContact(l) &&
+    /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)) || "Professional Portfolio";
 
-  const skillText = section(text, ["Core capabilities", "Skills", "Technical skills", "Software"]);
-  const skills = [...new Set(skillText.split(/\\r?\\n/)
-    .map(line => clean(line.replace(/^[•·▪*-]\\s*/, "")))
-    .filter(line => line.length >= 3 && line.length <= 65 && !/^skills?$/i.test(line)))].slice(0, 16);
+  const summary = (sections.summary || []).map(stripBullet).filter(x => x.length > 25).join(" ").slice(0, 1800) ||
+    lines.filter(l => l !== name && l !== headline && !isContact(l) && l.length > 75 && !isLikelyHeading(l)).slice(0, 3).join(" ");
 
-  const expText = section(text, ["Experience", "Professional experience", "Career history"]);
-  const expLines = expText.split(/\\r?\\n/).map(clean).filter(Boolean);
-  const datePattern = /^(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+)?(?:19|20)\\d{2}\\s*[–—-]\\s*(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+)?(?:19|20)\\d{2}$/i;
-  const experience: Portfolio["experience"] = [];
-  for (let i = 0; i < expLines.length && experience.length < 15; i++) {
-    if (!datePattern.test(expLines[i])) continue;
-    const role = expLines[i - 2] || "";
-    const company = expLines[i - 1] || "";
-    if (!role || !company) continue;
-    const details: string[] = [];
-    for (let j = i + 1; j < expLines.length && !datePattern.test(expLines[j]); j++) {
-      const item = expLines[j].replace(/^[•·▪*-]\\s*/, "");
-      if (item.length > 12) details.push(item);
-    }
-    experience.push({ role, company, dates: expLines[i], description: details.join(" ").slice(0, 900) });
-  }
+  const skills = [...new Set((sections.skills || []).map(stripBullet)
+    .flatMap(line => line.split(/[,;|•]/).map(clean))
+    .filter(line => line.length >= 2 && line.length <= 70 && !isLikelyHeading(line)))].slice(0, 30);
 
-  const educationText = section(text, ["Education, credentials & software", "Education", "Qualifications"]);
-  const education = educationText.split(/\\r?\\n/).map(clean).filter(x => x.length > 8 && !/^education$/i.test(x)).slice(0, 10);
+  let experience = parseExperience(sections.experience || []);
+  if (!experience.length && lines.some(isDateLine)) experience = parseExperience(lines);
 
-  const projectText = section(text, ["Selected project experience", "Selected projects", "Projects"]);
-  const projects = projectText.split(/\r?\n/).map(clean).filter(x => x.length > 8).slice(0, 8).map(name => ({ name, description: "" }));
+  const education = [...new Set((sections.education || []).map(stripBullet).filter(x => x.length > 4))].slice(0, 20);
+  const projects = (sections.projects || []).map(stripBullet).filter(x => x.length > 5).slice(0, 12).map(name => ({ name, description: "" }));
+  const credentials = (sections.certifications || []).map(stripBullet).filter(x => x.length > 4);
+  const languageSkills = (sections.languages || []).map(stripBullet).filter(x => x.length > 1);
+  const enrichedSkills = [...new Set([...skills, ...credentials.map(x => "Certification: " + x), ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
 
   const upper = text.toLowerCase();
   const template: Portfolio["template"] =
@@ -88,9 +105,8 @@ export function parseCV(text: string): Portfolio {
     /software engineer|software developer|programming|javascript|python|full[- ]stack developer/.test(upper) ? "developer" :
     "professional";
 
-  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, skills, experience, education, projects, sourceText: text, slug: slugify(name), template };
+  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, skills: enrichedSkills, experience, education: [...education, ...credentials.map(x => "Certification: " + x)].slice(0, 20), projects, sourceText: text, slug: slugify(name), template };
 }
-
 
 export async function extractCVPhoto(file: File): Promise<string> {
   const candidates: { url: string; score: number }[] = [];
