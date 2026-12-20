@@ -223,3 +223,39 @@
 .live-preview .live-edu-grid{align-items:stretch}
 .live-preview .live-edu-grid>div{min-width:0;overflow-wrap:anywhere}
 @media print{.live-preview .live-edu-grid>div,.live-preview .live-skill-cloud>span{break-inside:avoid!important;page-break-inside:avoid!important}}
+
+/* Share and copy controls are part of the published Digital CV header. */
+.live-top-actions{display:flex;align-items:center;justify-content:flex-end;gap:16px;min-width:0}
+.live-share-actions{display:flex;align-items:center;gap:7px}
+.live-share-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:7px 10px;border:1px solid currentColor;border-radius:7px;background:transparent;color:inherit;font:600 10px 'DM Sans',sans-serif;letter-spacing:0;cursor:pointer;white-space:nowrap;opacity:.9}
+.live-share-actions button:hover{opacity:1;background:#80808018}
+@media(max-width:650px){
+  .live-preview-top{height:auto;min-height:62px;flex-wrap:wrap;padding-bottom:10px}
+  .live-top-actions{width:100%;justify-content:space-between;gap:8px}
+  .live-top-actions>span{font-size:8px}
+  .live-share-actions{gap:6px}
+  .live-share-actions button{min-height:36px;padding:8px 10px;font-size:10px}
+}
+
+
+/* Responsive navigation: desktop links remain inline; mobile uses a real
+   collapsible account menu with a single, predictable tap target. */
+.mobile-nav-toggle{display:none;border:1px solid #dfe4dc;background:#fff;color:#26372c;border-radius:10px;width:42px;height:42px;align-items:center;justify-content:center;cursor:pointer}
+@media(max-width:650px){
+  .shell{padding-left:18px;padding-right:18px}
+  .nav{height:auto;min-height:72px;position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
+  .nav>.brand{font-size:23px;gap:8px;white-space:nowrap}
+  .nav>.brand .brand-mark{flex:0 0 auto}
+  .nav>.brand .by{font-size:11px}
+  .mobile-nav-toggle{display:inline-flex;flex:0 0 42px}
+  .nav-account{display:none;position:absolute;z-index:50;top:calc(100% + 8px);left:0;right:0;width:100%;padding:16px;background:#fff;border:1px solid #e1e5dd;border-radius:14px;box-shadow:0 16px 40px #1726381c;min-width:0}
+  .nav-account.is-open{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"studio studio" "portfolios plan" "email email" "signout signout";align-items:center;gap:12px}
+  .nav-account .nav-note{grid-area:studio;display:flex;font-size:9px}
+  .nav-account>.nav-link:first-of-type{grid-area:portfolios;justify-self:start}
+  .nav-account>.plan-status{grid-area:plan;justify-self:end}
+  .nav-account>.account-email{grid-area:email;max-width:100%;font-size:11px;padding-top:10px;border-top:1px solid #edf0eb}
+  .nav-account>.nav-link:last-of-type{grid-area:signout;justify-self:stretch;text-align:center;border-top:1px solid #edf0eb;padding-top:12px}
+  .nav-account>.nav-link:only-of-type{grid-area:portfolios}
+  .nav-link{font-size:13px;padding:8px 0}
+  .plan-status{padding:6px 10px}
+}
