@@ -104,8 +104,25 @@ export default function App() {
   const [authBusy,setAuthBusy]=useState(false);
   const [showPremium,setShowPremium]=useState(false);
   const [billingBusy,setBillingBusy]=useState(false);
+  const [myPortfolios,setMyPortfolios]=useState<Array<{slug:string;name:string;updatedAt:string;content:Portfolio}>>([]);
+  const [portfoliosLoading,setPortfoliosLoading]=useState(false);
+  const [portfoliosError,setPortfoliosError]=useState("");
+
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
   useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setPremium(Boolean(data.premium));}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
+  useEffect(()=>{
+    if(!account){setMyPortfolios([]);return;}
+    let active=true;setPortfoliosLoading(true);setPortfoliosError("");
+    fetch("/api/portfolios").then(async r=>{const data:any=await r.json();if(!r.ok)throw new Error(data.error||"Unable to load portfolios.");return data;})
+      .then((data:any)=>{if(active)setMyPortfolios(Array.isArray(data.portfolios)?data.portfolios:[]);})
+      .catch((e)=>{if(active)setPortfoliosError(e instanceof Error?e.message:"Unable to load portfolios.");})
+      .finally(()=>{if(active)setPortfoliosLoading(false);});
+    return()=>{active=false;};
+  },[account]);
+  function openSavedPortfolio(item:{slug:string;name:string;updatedAt:string;content:Portfolio}){
+    const p=item.content;setPortfolio(p);setTemplate(p.template||"executive");setName(p.name||item.name);setHeadline(p.headline||"");setSummary(p.summary||"");setPhotoUrl(p.photoUrl||"");setPublished(true);setEditing(false);setFileName("Saved portfolio");setMessage("Your saved portfolio is ready to edit.");window.scrollTo({top:0,behavior:"smooth"});
+  }
+
   useEffect(()=>{ if(!publicRoute)return; let active=true; fetch("/api/portfolio/"+encodeURIComponent(publicSlug)).then(async r=>r.ok?await r.json():null).then((row: unknown)=>{if(!active)return;const record=row as {content?: unknown}|null;if(record?.content){const p=record.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPhotoUrl(p.photoUrl||"");setPublished(true);}else setPublicNotFound(true);}).catch(()=>{if(active)setPublicNotFound(true);}).finally(()=>{if(active)setPublicLoading(false);});return()=>{active=false;}; },[]);
 
   async function handleFile(file?:File) {
@@ -181,7 +198,7 @@ export default function App() {
     {!publicLoading&&portfolio&&<><PortfolioPreview data={portfolio}/><footer className="public-footer"><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer></>}
   </main>;
   return <main className="shell">
-    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><div className="nav-account"><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>void signOut()}>Sign out</button></>:<button className="nav-link" onClick={()=>setAuthMode("login")}>Sign in</button>}</div></nav>
+    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><div className="nav-account"><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>document.getElementById("my-portfolios")?.scrollIntoView({behavior:"smooth"})}>My portfolios</button><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>void signOut()}>Sign out</button></>:<button className="nav-link" onClick={()=>setAuthMode("login")}>Sign in</button>}</div></nav>
     <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically.</p>
       <label className="upload-card" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void handleFile(e.dataTransfer.files[0]);}}>
         <input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>void handleFile(e.target.files?.[0])}/>
@@ -190,6 +207,10 @@ export default function App() {
       </label>
       <div className="status-line">{message}</div>
     </section>
+    {account&&<section className="my-portfolios" id="my-portfolios">
+      <div className="my-portfolios-head"><div><div className="eyebrow">YOUR FOLIO LIBRARY</div><h2>My portfolios</h2><p>Return to a portfolio you've already created.</p></div><span className="portfolio-count">{myPortfolios.length} {myPortfolios.length===1?"PORTFOLIO":"PORTFOLIOS"}</span></div>
+      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Open editor</button></div></article>)}</div>}
+    </section>}
     {portfolio&&<section className="workspace">
       <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!account){setAuthMode("login");return;}if(!premium){setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":premium?"Edit details":"Unlock editing"}</button></div>
       {editing&&<div className="editor">

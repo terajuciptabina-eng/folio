@@ -134,6 +134,23 @@ export default {
       if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(token)).run();
       return sessionResponse({ ok: true }, "", 200, origin);
     }
+    if (path === "/api/portfolios" && req.method === "GET") {
+      const account = await currentAccount(req, env);
+      if (!account) return json({ error: "Please sign in to view your portfolios." }, 401, origin);
+      try {
+        const result = await env.DB.prepare("SELECT slug,name,content,updated_at FROM portfolios WHERE account_id=? AND published=1 ORDER BY updated_at DESC")
+          .bind(account.id).all<{slug:string;name:string;content:string;updated_at:string}>();
+        const portfolios = (result.results || []).map(row => ({
+          slug: row.slug,
+          name: row.name,
+          updatedAt: row.updated_at,
+          content: JSON.parse(row.content)
+        }));
+        return json({ portfolios }, 200, origin);
+      } catch {
+        return json({ error: "Unable to load your portfolios right now." }, 500, origin);
+      }
+    }
     if (path === "/api/auth/me" && req.method === "GET") {
       const account = await currentAccount(req, env);
       if (!account) return json({ account: null, premium: false }, 200, origin);
