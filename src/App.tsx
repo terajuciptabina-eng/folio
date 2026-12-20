@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, Download, Globe2, LayoutTemplate, LoaderCircle, Sparkles, UploadCloud } from "lucide-react";
-import { parseCV, readCV } from "./parser";
+import { extractCVPhoto, parseCV, readCV } from "./parser";
 import type { Portfolio } from "./types";
 
 const templates: {id: Portfolio["template"];name:string;desc:string}[] = [
@@ -33,10 +33,10 @@ export default function App() {
     if(!file)return;
     setBusy(true);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
-      const text=await readCV(file);
+      const [text, extractedPhoto]=await Promise.all([readCV(file),extractCVPhoto(file)]);
       if(text.trim().length<80) throw new Error("We couldn't extract enough selectable text from this file.");
       const data=parseCV(text);
-      setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl("");
+      setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
       setMessage("Your portfolio has been generated.");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to read this CV.");}
     finally {setBusy(false);}
@@ -78,8 +78,8 @@ export default function App() {
       <div className="status-line">{message}</div>
     </section>
     {portfolio&&<section className="workspace">
-      <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>setEditing(!editing)}>{editing?"Close editor":"Edit details"}</button></div>
-      {editing&&<div className="editor"><label>Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your full name"/></label><label>Profile picture<input type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith("image/"))return;const img=new Image();img.onload=()=>{const canvas=document.createElement("canvas");const scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);const ctx=canvas.getContext("2d");if(!ctx)return;ctx.drawImage(img,0,0,canvas.width,canvas.height);setPhotoUrl(canvas.toDataURL("image/jpeg",0.82));};img.src=URL.createObjectURL(file);}}/></label><label>Professional headline<input value={headline} onChange={e=>setHeadline(e.target.value)}/></label><label>Introduction<textarea value={summary} onChange={e=>setSummary(e.target.value)}/></label><div className="template-picker"><strong>Choose a design (optional)</strong>{templates.map(t=><button key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div></div>}
+      <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>setEditing(!editing)}>{editing?"Close editor":"Edit details"}</button></div>
+      {editing&&<div className="editor"><label>Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your full name"/></label><label>Professional headline<input value={headline} onChange={e=>setHeadline(e.target.value)}/></label><label>Introduction<textarea value={summary} onChange={e=>setSummary(e.target.value)}/></label><div className="template-picker"><strong>Choose a design (optional)</strong>{templates.map(t=><button key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div></div>}
       <PortfolioPreview data={{...portfolio,name,headline,summary,photoUrl,template}}/>
       <div className="actions"><button className="primary" onClick={()=>void publish()}><Globe2 size={17}/> {published?"Published":"Publish portfolio"} <ArrowRight size={16}/></button><button className="secondary" onClick={download}><Download size={17}/> Export HTML</button></div>
       {published&&<div className="published"><Check size={17}/><span><b>Portfolio published.</b><small><a href={"/"+(name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))}>folio.hellogomogie.com/{name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</a></small></span></div>}
