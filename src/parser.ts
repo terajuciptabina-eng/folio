@@ -223,12 +223,19 @@ export async function extractCVName(file: File): Promise<string> {
       else row.size = Math.max(row.size, item.size);
       row.parts.push({ x: item.x, text: item.text });
     }
-    const candidates = rows
-      .sort((x, y) => y.size - x.size || x.y - y.y)
-      .map(row => row.parts.sort((x, y) => x.x - y.x).map(part => part.text).join(" "))
-      .map(clean)
-      .filter(looksLikePersonName);
-    const candidate = candidates[0] || "";
+    const orderedRows = rows.sort((x, y) => x.y - y.y).map(row => ({
+      y: row.y,
+      size: row.size,
+      text: clean(row.parts.sort((x, y) => x.x - y.x).map(part => part.text).join(" "))
+    }));
+    const candidates = orderedRows.map((row, index) => {
+      const next = orderedRows[index + 1];
+      const combined = next && Math.abs(next.y - row.y) <= Math.max(row.size, next.size) * 1.8
+        ? clean(row.text + " " + next.text)
+        : row.text;
+      return { text: looksLikePersonName(combined) ? combined : row.text, size: row.size, y: row.y };
+    }).filter(item => looksLikePersonName(item.text)).sort((x, y) => y.size - x.size || x.y - y.y);
+    const candidate = candidates[0]?.text || "";
     if (candidate) return candidate.toLowerCase()
       .replace(/(^|[\s'-])([\p{L}])/gu, (_m, sep, letter) => sep + letter.toUpperCase())
       .replace(/\b(Bin|Binti|Bt)\b/g, word => word.toUpperCase());
