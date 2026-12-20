@@ -87,14 +87,16 @@ const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|a
 
 function parseExperience(lines: string[]): Portfolio["experience"] {
   const records: Portfolio["experience"] = [];
-  const isExperienceMarker = (line: string) => dateRange.test(line) || /^current position$/i.test(clean(line));
+  const currentPositionPattern = /\\bcurrent position\\b/i;
+  const isExperienceMarker = (line: string) => dateRange.test(line) || currentPositionPattern.test(clean(line));
   for (let i = 0; i < lines.length && records.length < 30; i++) {
     const line = clean(lines[i]);
     const match = dateRange.exec(line);
-    const currentPosition = /^current position$/i.test(line);
-    if (!match && !currentPosition) continue;
+    const currentMatch = currentPositionPattern.exec(line);
+    if (!match && !currentMatch) continue;
     const dates = match ? match[0].trim() : "Current position";
-    const companyOnDateLine = match ? clean(line.slice(0, match.index).replace(/[|,;–—-]+$/g, "")) : "";
+    const markerIndex = match ? match.index : currentMatch!.index;
+    const companyOnDateLine = clean(line.slice(0, markerIndex).replace(/[|,;–—-]+$/g, ""));
     const previous = i > 0 ? clean(lines[i - 1]) : "";
     const previousTwo = i > 1 ? clean(lines[i - 2]) : "";
     const next = i + 1 < lines.length ? clean(lines[i + 1]) : "";
@@ -102,7 +104,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
     let company = companyOnDateLine;
 
     if (previous && looksLikeRole(previous) && !isBullet(previous) && !isContact(previous)) role = previous;
-    else if (previous && !isExperienceMarker(previous) && !isLikelyHeading(previous) && !isBullet(previous) && !isContact(previous)) company ||= previous;
+    else if (!company && previous && !isExperienceMarker(previous) && !isLikelyHeading(previous) && !isBullet(previous) && !isContact(previous)) company = previous;
 
     if (!role && previousTwo && looksLikeRole(previousTwo) && !isBullet(previousTwo)) role = previousTwo;
     if (!company && next && !looksLikeRole(next) && !isBullet(next) && !isContact(next) && !isLikelyHeading(next)) company = next;
@@ -113,6 +115,10 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
     while (nextDate < lines.length && !isExperienceMarker(lines[nextDate]) && !isLikelyHeading(lines[nextDate])) nextDate++;
     for (let j = i + 1; j < nextDate; j++) {
       const rawItem = clean(lines[j]);
+      const following = j + 1 < lines.length ? clean(lines[j + 1]) : "";
+      // A role immediately before the next dated employer belongs to the next record,
+      // not to the preceding role's description.
+      if (looksLikeRole(rawItem) && following && isExperienceMarker(following)) break;
       const item = stripBullet(rawItem);
       if (!item || item.length <= 8 || isContact(item)) continue;
       if (item === role || item === company || /^current position$/i.test(item)) continue;
@@ -128,7 +134,6 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
   }
   return records;
 }
-
 export function parseCV(text: string, detectedName = ""): Portfolio {
   // Keep original spacing for name recovery: clean() collapses the double-space
   // word boundaries used by letter-spaced PDF headings/names.
