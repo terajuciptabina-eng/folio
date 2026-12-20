@@ -21,8 +21,12 @@ export default function App() {
   const [name,setName]=useState("");
   const [headline,setHeadline]=useState("");
   const [summary,setSummary]=useState("");
+  const publicSlug=location.pathname.split("/").filter(Boolean)[0] || "";
+  const publicRoute=Boolean(publicSlug);
+  const [publicLoading,setPublicLoading]=useState(publicRoute);
+  const [publicNotFound,setPublicNotFound]=useState(false);
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
-  useEffect(()=>{ const slug=location.pathname.split("/").filter(Boolean)[0]; if(!slug)return; fetch("/api/portfolio/"+encodeURIComponent(slug)).then(r=>r.ok?r.json():null).then((row: unknown)=>{const record=row as {content?: unknown}|null;if(record?.content){const p=record.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPublished(true);setMessage("Portfolio loaded.");}}).catch(()=>{}); },[]);
+  useEffect(()=>{ if(!publicRoute)return; let active=true; fetch("/api/portfolio/"+encodeURIComponent(publicSlug)).then(async r=>r.ok?await r.json():null).then((row: unknown)=>{if(!active)return;const record=row as {content?: unknown}|null;if(record?.content){const p=record.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPublished(true);}else setPublicNotFound(true);}).catch(()=>{if(active)setPublicNotFound(true);}).finally(()=>{if(active)setPublicLoading(false);});return()=>{active=false;}; },[]);
 
   async function handleFile(file?:File) {
     if(!file)return;
@@ -55,6 +59,12 @@ export default function App() {
     const blob=new Blob([html],{type:"text/html"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(portfolio.slug||"portfolio")+".html";a.click();URL.revokeObjectURL(url);
   }
   const escapeHtml=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
+  if(publicRoute) return <main className="public-shell">
+    <nav className="public-nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span>PROFESSIONAL PORTFOLIO</span></nav>
+    {publicLoading&&<div className="public-state">Loading portfolio…</div>}
+    {!publicLoading&&publicNotFound&&<div className="public-state"><h1>Portfolio unavailable</h1><p>This portfolio link may be incorrect or the portfolio is no longer published.</p><a href="/">Visit Folio</a></div>}
+    {!publicLoading&&portfolio&&<><PortfolioPreview data={portfolio}/><footer className="public-footer"><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer></>}
+  </main>;
   return <main className="shell">
     <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span></nav>
     <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically.</p>
