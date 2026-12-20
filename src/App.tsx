@@ -11,25 +11,24 @@ const templates: {id: Portfolio["template"];name:string;desc:string}[] = [
 ];
 
 async function buildSocialPreview(name:string,headline:string,photoUrl:string):Promise<string> {
-  await Promise.all([document.fonts.load("700 36px 'DM Sans'"),document.fonts.load("500 18px 'DM Sans'"),document.fonts.load("400 20px 'DM Sans'"),document.fonts.load("700 16px 'DM Mono'")]);
+  await Promise.all([document.fonts.load("700 40px 'DM Sans'"),document.fonts.load("500 22px 'DM Sans'"),document.fonts.load("400 20px 'DM Sans'")]);
   const canvas=document.createElement("canvas"); canvas.width=1200; canvas.height=630;
   const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("Unable to prepare the share preview image.");
-  const dark=ctx.createLinearGradient(0,0,1200,470); dark.addColorStop(0,"#101722"); dark.addColorStop(.62,"#182536"); dark.addColorStop(1,"#0d1722");
-  ctx.fillStyle=dark; ctx.fillRect(0,0,1200,470);
-  ctx.save(); ctx.globalAlpha=.24;
-  const glass=ctx.createLinearGradient(850,0,1200,450); glass.addColorStop(0,"#526b87"); glass.addColorStop(1,"#172b43");
-  ctx.fillStyle=glass; ctx.beginPath(); ctx.moveTo(930,0); ctx.lineTo(1200,0); ctx.lineTo(1200,470); ctx.lineTo(735,470); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle="#d8b76b"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(930,0); ctx.lineTo(735,470); ctx.moveTo(1040,0); ctx.lineTo(930,470); ctx.stroke();
-  ctx.restore();
-  // Exact Folio website lockup: lime rounded-square f. mark + lowercase wordmark.
-  ctx.fillStyle="#c8f06a"; ctx.beginPath(); ctx.roundRect(78,48,58,58,11); ctx.fill();
-  ctx.fillStyle="#172638"; ctx.font="700 45px Georgia"; ctx.fillText("f.",91,91);
-  ctx.fillStyle="#f7f7f4"; ctx.font="700 39px 'DM Sans',Arial,sans-serif"; ctx.fillText("folio",151,91);
-  ctx.fillStyle="#c4cbc9"; ctx.font="500 17px 'DM Sans',Arial,sans-serif"; ctx.fillText("by GomoGie",282,90);
-  ctx.strokeStyle="rgba(255,255,255,.30)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(400,57); ctx.lineTo(400,105); ctx.stroke();
-  ctx.fillStyle="#d5d9df"; ctx.font="500 18px 'DM Sans',Arial,sans-serif"; ctx.fillText("PROFESSIONAL PORTFOLIO",424,87);
-  ctx.strokeStyle="rgba(255,255,255,.22)"; ctx.beginPath(); ctx.moveTo(78,128); ctx.lineTo(1122,128); ctx.stroke();
-  const cx=930,cy=286,r=148;
+  // Contemporary editorial layout: quiet navy, warm ivory, restrained champagne accent.
+  const bg=ctx.createLinearGradient(0,0,1200,500); bg.addColorStop(0,"#111c2b"); bg.addColorStop(1,"#1c2c3e");
+  ctx.fillStyle=bg; ctx.fillRect(0,0,1200,500);
+  ctx.fillStyle="rgba(255,255,255,.035)"; ctx.fillRect(790,0,410,500);
+  ctx.strokeStyle="rgba(221,190,126,.22)"; ctx.lineWidth=1;
+  for(let x=820;x<1200;x+=76){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,500);ctx.stroke();}
+  // Original website logo lockup.
+  ctx.fillStyle="#c8f06a"; ctx.beginPath(); ctx.roundRect(72,46,52,52,10); ctx.fill();
+  ctx.fillStyle="#172638"; ctx.font="700 40px Georgia"; ctx.fillText("f.",82,85);
+  ctx.fillStyle="#f7f7f4"; ctx.font="700 36px 'DM Sans',Arial,sans-serif"; ctx.fillText("folio",140,84);
+  ctx.fillStyle="#b8c1c9"; ctx.font="500 16px 'DM Sans',Arial,sans-serif"; ctx.fillText("by GomoGie",265,82);
+  ctx.fillStyle="#c8d0d8"; ctx.font="500 16px 'DM Sans',Arial,sans-serif"; ctx.fillText("PROFESSIONAL PORTFOLIO",940,78);
+  ctx.strokeStyle="rgba(255,255,255,.16)"; ctx.beginPath(); ctx.moveTo(72,122); ctx.lineTo(1128,122); ctx.stroke();
+  // Portrait is deliberately separated from the text column.
+  const cx=930,cy=300,r=166;
   if(photoUrl){
     const img=new Image(); img.src=photoUrl;
     await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(new Error("The profile photo could not be prepared for the share preview."));});
@@ -37,33 +36,45 @@ async function buildSocialPreview(name:string,headline:string,photoUrl:string):P
     const scale=Math.max((r*2)/img.width,(r*2)/img.height),w=img.width*scale,h=img.height*scale;
     ctx.drawImage(img,cx-w/2,cy-h/2,w,h); ctx.restore();
   } else {
-    ctx.fillStyle="#26374a"; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle="#e5c77d"; ctx.font="700 90px 'DM Sans',Arial"; ctx.textAlign="center"; ctx.fillText(name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),cx,cy+30); ctx.textAlign="left";
+    ctx.fillStyle="#34465a"; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="#e5c77d"; ctx.font="700 86px 'DM Sans',Arial"; ctx.textAlign="center"; ctx.fillText(name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),cx,cy+28); ctx.textAlign="left";
   }
-  ctx.strokeStyle="#e5c77d"; ctx.lineWidth=6; ctx.beginPath(); ctx.arc(cx,cy,r+3,0,Math.PI*2); ctx.stroke();
-  ctx.fillStyle="#d8b76b"; ctx.font="700 16px 'DM Mono',monospace"; ctx.fillText("PROFESSIONAL PROFILE",78,190);
-  const maxWidth=600, words=name.trim().split(/\s+/);
-  let nameSize=49; ctx.font="700 "+nameSize+"px 'DM Sans',Arial,sans-serif";
-  while(nameSize>38&&Math.max(...words.map(w=>ctx.measureText(w).width))>maxWidth){nameSize-=2;ctx.font="700 "+nameSize+"px 'DM Sans',Arial,sans-serif";}
-  const nameLines:string[]=[]; let line="";
-  for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){nameLines.push(line);line=word;}else line=test;}
-  if(line)nameLines.push(line);
-  let y=258; ctx.fillStyle="#fbfbf8"; ctx.font="700 "+nameSize+"px 'DM Sans',Arial,sans-serif";
-  for(const part of nameLines.slice(0,2)){ctx.fillText(part,78,y);y+=nameSize+8;}
+  ctx.strokeStyle="#dfc28a"; ctx.lineWidth=5; ctx.beginPath(); ctx.arc(cx,cy,r+2,0,Math.PI*2); ctx.stroke();
+  // Label and name, strictly constrained to the left column.
+  ctx.fillStyle="#dfc28a"; ctx.font="700 15px 'DM Sans',Arial,sans-serif"; ctx.fillText("PROFESSIONAL PROFILE",72,184);
+  const nameWords=name.trim().split(/\s+/); let nameSize=47; const nameWidth=660;
+  let nameLines:string[]=[]; 
+  while(nameSize>=34){
+    ctx.font="700 "+nameSize+"px 'DM Sans',Arial,sans-serif"; nameLines=[]; let line="";
+    for(const word of nameWords){const next=line?line+" "+word:word;if(ctx.measureText(next).width>nameWidth&&line){nameLines.push(line);line=word;}else line=next;}
+    if(line)nameLines.push(line);
+    if(nameLines.length<=2)break;
+    nameSize-=2;
+  }
+  ctx.fillStyle="#fbfbf8"; ctx.font="700 "+nameSize+"px 'DM Sans',Arial,sans-serif";
+  let y=252; for(const part of nameLines.slice(0,2)){ctx.fillText(part,72,y);y+=nameSize+8;}
+  // Role is plain editorial text, wrapped to two lines; never placed in a clipping pill.
   const role=(headline||"Professional Portfolio").replace(/^[•●▪◦‣*\s]+/,"").replace(/\s+/g," ").trim();
-  let roleSize=21; ctx.font="700 "+roleSize+"px 'DM Sans',Arial,sans-serif";
-  while(roleSize>17&&ctx.measureText(role).width>520){roleSize--;ctx.font="700 "+roleSize+"px 'DM Sans',Arial,sans-serif";}
-  const pillY=Math.min(378,Math.max(320,y+10)),pillW=Math.min(560,ctx.measureText(role).width+48);
-  ctx.fillStyle="#e2c16f"; ctx.beginPath(); ctx.roundRect(78,pillY,pillW,48,24); ctx.fill();
-  ctx.fillStyle="#17202a"; ctx.font="700 "+roleSize+"px 'DM Sans',Arial,sans-serif"; ctx.fillText(role,100,pillY+31);
-  ctx.fillStyle="#f4f4f0"; ctx.font="500 18px 'DM Sans',Arial,sans-serif"; ctx.fillText("Experience  /  Expertise  /  Career Highlights",80,440);
-  ctx.fillStyle="#f5f4f0"; ctx.fillRect(0,470,1200,160);
-  ctx.fillStyle="#121820"; ctx.font="700 30px 'DM Sans',Arial,sans-serif";
-  const cardTitle=name.trim()+" — Folio"; ctx.fillText(cardTitle.length>56?cardTitle.slice(0,53)+"…":cardTitle,52,520);
-  ctx.fillStyle="#59616c"; ctx.font="500 21px 'DM Sans',Arial,sans-serif";
-  ctx.fillText(role.length>76?role.slice(0,73)+"…":role,52,562);
-  ctx.fillStyle="#1d2732"; ctx.font="500 21px 'DM Sans',Arial,sans-serif"; ctx.fillText("↗  folio.hellogomogie.com",52,608);
-  return canvas.toDataURL("image/jpeg",.92);
+  let roleSize=23; const roleWidth=650; let roleLines:string[]=[];
+  while(roleSize>=17){
+    ctx.font="600 "+roleSize+"px 'DM Sans',Arial,sans-serif"; roleLines=[]; let line="";
+    for(const word of role.split(" ")){const next=line?line+" "+word:word;if(ctx.measureText(next).width>roleWidth&&line){roleLines.push(line);line=word;}else line=next;}
+    if(line)roleLines.push(line);
+    if(roleLines.length<=2)break;
+    roleSize-=1;
+  }
+  if(roleLines.length>2){roleLines=roleLines.slice(0,2);let last=roleLines[1];while(ctx.measureText(last+"…").width>roleWidth&&last.includes(" "))last=last.slice(0,last.lastIndexOf(" "));roleLines[1]=last+"…";}
+  ctx.fillStyle="#dfc28a"; ctx.font="600 "+roleSize+"px 'DM Sans',Arial,sans-serif";
+  let ry=Math.min(390,y+30); for(const part of roleLines){ctx.fillText(part,74,ry);ry+=roleSize+10;}
+  ctx.fillStyle="#aeb9c4"; ctx.font="500 16px 'DM Sans',Arial,sans-serif"; ctx.fillText("EXPERIENCE     EXPERTISE     CAREER HIGHLIGHTS",74,458);
+  // Clean ivory footer strip.
+  ctx.fillStyle="#f5f3ee"; ctx.fillRect(0,500,1200,130);
+  ctx.fillStyle="#182333"; ctx.font="700 27px 'DM Sans',Arial,sans-serif";
+  const title=name.trim()+" — Folio"; ctx.fillText(title.length>58?title.slice(0,55)+"…":title,54,545);
+  ctx.fillStyle="#65707a"; ctx.font="500 19px 'DM Sans',Arial,sans-serif";
+  ctx.fillText("folio.hellogomogie.com",54,590);
+  ctx.fillStyle="#b38d4e"; ctx.fillRect(1110,530,3,64);
+  return canvas.toDataURL("image/jpeg",.93);
 }
 
 export default function App() {
