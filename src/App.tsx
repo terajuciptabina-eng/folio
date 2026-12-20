@@ -48,9 +48,11 @@ export default function App() {
     setBusy(true);setMessage("Publishing your portfolio…");
     try {
       const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:final})});
-      const result=await response.json() as {error?:string};
-      if(!response.ok) throw new Error(result.error||"Unable to publish this portfolio.");
-      setPortfolio(final);setPublished(true);setEditing(false);
+      const result=await response.json().catch(()=>({error:"The publishing service returned an unreadable response."})) as {error?:string;slug?:string;url?:string};
+      if(!response.ok) throw new Error(result.error||`Publishing failed (HTTP ${response.status}).`);
+      const publishedSlug=result.slug||final.slug;
+      const publishedPortfolio={...final,slug:publishedSlug};
+      setPortfolio(publishedPortfolio);setPublished(true);setEditing(false);
       setMessage("Your portfolio is live.");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to publish this portfolio.");}
     finally {setBusy(false);}
@@ -81,8 +83,8 @@ export default function App() {
       <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>setEditing(!editing)}>{editing?"Close editor":"Edit details"}</button></div>
       {editing&&<div className="editor"><label>Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your full name"/></label><label>Professional headline<input value={headline} onChange={e=>setHeadline(e.target.value)}/></label><label>Introduction<textarea value={summary} onChange={e=>setSummary(e.target.value)}/></label><div className="template-picker"><strong>Choose a design (optional)</strong>{templates.map(t=><button key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div></div>}
       <PortfolioPreview data={{...portfolio,name,headline,summary,photoUrl,template}}/>
-      <div className="actions"><button className="primary" onClick={()=>void publish()}><Globe2 size={17}/> {published?"Published":"Publish portfolio"} <ArrowRight size={16}/></button><button className="secondary" onClick={download}><Download size={17}/> Export HTML</button></div>
-      {published&&<div className="published"><Check size={17}/><span><b>Portfolio published.</b><small><a href={"/"+(name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))}>folio.hellogomogie.com/{name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</a></small></span></div>}
+      <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" onClick={download}><Download size={17}/> Export HTML</button></div>
+      {(published||message!=="Your portfolio has been generated.")&&<div className="published" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<small><a href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))}>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</a></small>}</span></div>}
     </section>}
     <section className="how"><div className="eyebrow">THE SIMPLE WAY TO STAND OUT</div><div className="steps"><div><b>01</b><h3>Upload</h3><p>Give Folio your existing CV.</p></div><div><b>02</b><h3>Organise</h3><p>Your story is organised into a professional portfolio.</p></div><div><b>03</b><h3>Go live</h3><p>Get a shareable digital presence.</p></div></div></section>
     <footer><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer>
