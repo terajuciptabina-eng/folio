@@ -496,7 +496,7 @@ export default {
       let checkoutBody: { phone?: string } = {};
       try { checkoutBody = await req.json() as typeof checkoutBody; } catch { /* empty body is allowed when the account already has a phone */ }
       const phone = String(account.phone || checkoutBody.phone || "").trim();
-      if (!/^\\+?[0-9 ()-]{8,32}$/.test(phone)) {
+      if (!/^\+?[0-9 ()-]{8,32}$/.test(phone)) {
         return json({ error: "Please enter a valid phone number before continuing to ToyyibPay." }, 400, origin);
       }
       if (!account.phone) {
