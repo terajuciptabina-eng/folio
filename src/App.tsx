@@ -181,7 +181,7 @@ export default function App() {
     {!publicLoading&&portfolio&&<><PortfolioPreview data={portfolio}/><footer className="public-footer"><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer></>}
   </main>;
   return <main className="shell">
-    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span></nav>
+    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><div className="nav-account"><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>void signOut()}>Sign out</button></>:<button className="nav-link" onClick={()=>setAuthMode("login")}>Sign in</button>}</div></nav>
     <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically.</p>
       <label className="upload-card" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void handleFile(e.dataTransfer.files[0]);}}>
         <input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>void handleFile(e.target.files?.[0])}/>
@@ -191,7 +191,7 @@ export default function App() {
       <div className="status-line">{message}</div>
     </section>
     {portfolio&&<section className="workspace">
-      <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>setEditing(!editing)}>{editing?"Close editor":"Edit details"}</button></div>
+      <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!account){setAuthMode("login");return;}if(!premium){setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":premium?"Edit details":"Unlock editing"}</button></div>
       {editing&&<div className="editor">
         <div className="editor-section-title">PROFILE</div>
         <label>Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your full name"/></label>
@@ -232,6 +232,26 @@ export default function App() {
     </section>}
     <section className="how"><div className="eyebrow">THE SIMPLE WAY TO STAND OUT</div><div className="steps"><div><b>01</b><h3>Upload</h3><p>Give Folio your existing CV.</p></div><div><b>02</b><h3>Organise</h3><p>Your story is organised into a professional portfolio.</p></div><div><b>03</b><h3>Go live</h3><p>Get a shareable digital presence.</p></div></div></section>
     <footer><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer>
+    {authMode&&<div className="modal-backdrop" role="presentation" onClick={()=>setAuthMode(null)}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={e=>e.stopPropagation()}>
+      <button className="modal-close" type="button" onClick={()=>setAuthMode(null)} aria-label="Close">×</button>
+      <div className="eyebrow">YOUR FOLIO ACCOUNT</div><h2 id="auth-title">{authMode==="register"?"Create your account":"Welcome back"}</h2>
+      <p>{authMode==="register"?"Create an account to manage your portfolio and activate Premium.":"Sign in to access editing and PDF export."}</p>
+      <form onSubmit={submitAuth}>
+        {authMode==="register"&&<><label>Full name<input required autoComplete="name" value={authName} onChange={e=>setAuthName(e.target.value)}/></label><label>Phone number<input required autoComplete="tel" value={authPhone} onChange={e=>setAuthPhone(e.target.value)} placeholder="0123456789"/></label></>}
+        <label>Email address<input required type="email" autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/></label>
+        <label>Password<input required type="password" minLength={12} autoComplete={authMode==="register"?"new-password":"current-password"} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder={authMode==="register"?"At least 12 characters":""}/></label>
+        <button className="primary modal-submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="register"?"Create account":"Sign in"}</button>
+      </form>
+      <button className="modal-switch" type="button" onClick={()=>setAuthMode(authMode==="register"?"login":"register")}>{authMode==="register"?"Already have an account? Sign in":"New to Folio? Create an account"}</button>
+    </section></div>}
+    {showPremium&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowPremium(false)}><section className="account-modal premium-modal" role="dialog" aria-modal="true" aria-labelledby="premium-title" onClick={e=>e.stopPropagation()}>
+      <button className="modal-close" type="button" onClick={()=>setShowPremium(false)} aria-label="Close">×</button>
+      <div className="eyebrow">FOLIO PREMIUM</div><h2 id="premium-title">Your portfolio.<br/>Your control.</h2>
+      <div className="premium-price">RM9.90 <span>/ 30 days</span></div>
+      <ul><li>Edit every section of your portfolio</li><li>Save your portfolio as an A4 PDF</li><li>Update your published portfolio</li><li>Public portfolio remains accessible after expiry</li></ul>
+      <button className="primary modal-submit" disabled={billingBusy||!account} onClick={()=>void startPremium()}>{billingBusy?"Preparing checkout…":"Continue to ToyyibPay"}</button>
+      <p className="modal-note">Manual renewal. Your Premium access lasts 30 days after payment is verified.</p>
+    </section></div>}
   </main>;
 }
 
