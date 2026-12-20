@@ -118,7 +118,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
       const following = j + 1 < lines.length ? clean(lines[j + 1]) : "";
       // A role immediately before the next dated employer belongs to the next record,
       // not to the preceding role's description.
-      if (looksLikeRole(rawItem) && following && isExperienceMarker(following)) break;
+      if (looksLikeRole(rawItem) && following && (isExperienceMarker(following) || (j + 2 < lines.length && isExperienceMarker(lines[j + 2])))) break;
       const item = stripBullet(rawItem);
       if (!item || item.length <= 8 || isContact(item)) continue;
       if (item === role || item === company || /^current position$/i.test(item)) continue;
