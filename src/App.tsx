@@ -132,7 +132,6 @@ export default function App() {
     setMessage("Choose Save as PDF in your browser's print dialog.");
     window.setTimeout(()=>window.print(),80);
   }
-  const escapeHtml=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
   if(publicRoute) return <main className="public-shell">
     <nav className="public-nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span>PROFESSIONAL PORTFOLIO</span></nav>
     {publicLoading&&<div className="public-state">Loading portfolio…</div>}
