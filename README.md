@@ -73,13 +73,14 @@ Templates share one content schema and rendering contract so users can switch de
 - Fix root causes rather than layering patches.
 - Never commit uploaded CVs, secrets, API keys, or private user data.
 
-## Accounts and Folio Premium
+## Free and Subscription access
 
-- Visitors can upload a CV, generate a portfolio, publish it and view/share the public URL without creating an account.
-- An account is required for editing a published portfolio and saving it as PDF.
-- Folio Premium costs RM9.90 for 30 days. Renewal is manual; access is extended only after the server verifies a successful payment.
-- Public portfolios remain available when a Premium period expires.
-- Portfolio updates are ownership-protected. Anonymous first publication returns a private claim token which the browser stores locally; the token is never embedded in the public portfolio.
+- Folio has exactly two access types: **Free** and **Subscription**.
+- **Free:** upload a CV, generate a portfolio, publish it, and view/share the public URL. Public viewing does not require an account or an active subscription.
+- **Subscription:** an account with an active subscription is required to edit/update a published portfolio and save it as PDF.
+- The subscription costs RM9.90 for 30 days. Renewal is manual; access is extended only after the server verifies a successful payment.
+- Published portfolios remain publicly viewable and shareable for free, including after a subscription expires.
+- Portfolio updates are ownership-protected and require an active subscription. Anonymous first publication returns a private claim token which the browser stores locally; the token is never embedded in the public portfolio.
 
 ### ToyyibPay configuration
 
