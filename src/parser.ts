@@ -5,7 +5,7 @@ const isContact = (s: string) => /@|linkedin\.com|\+?\d[\d\s().-]{7,}\d/i.test(s
 const slugify = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "my-portfolio";
 
 const headingAliases: Record<string, string[]> = {
-  summary: ["summary", "professional summary", "profile", "professional profile", "about me", "career profile", "executive summary", "objective", "career objective"],
+  summary: ["summary", "professional summary", "profile", "professional profile", "about", "about me", "career profile", "executive summary", "objective", "career objective"],
   experience: ["experience", "work experience", "professional experience", "employment history", "career history", "work history", "professional background", "employment experience"],
   skills: ["skills", "key skills", "core skills", "technical skills", "technical skill", "personal skill", "personal skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency"],
   education: ["education", "previous education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications"],
@@ -120,13 +120,12 @@ export function parseCV(text: string): Portfolio {
     .join(" ")
     .replace(/\b(BINTI|BIN)([A-Z]{3,})\b/gi, "$1 $2");
   const normalizedLines = rawLines.map(normalizeSpacedCaps);
+  // Names can be split across PDF text runs or lines when the source uses columns.
+  // Search the normalized document stream, not only one extracted line.
+  const identityText = normalizedLines.join(" ").replace(/\s+/g, " ").trim();
   // Malay CVs commonly use "BT" as an abbreviation for "Binti".
-  // Prefer an explicit personal-name line over uppercase section headings such as COURSES ATTENDED.
-  const explicitName = normalizedLines.find(l =>
-    /\\b(?:BIN|BINTI|BT)\\b/i.test(l) &&
-    /^[A-Z][A-Z .'-]{4,}$/i.test(l) &&
-    l.split(/\\s+/).length >= 3 && l.length <= 70
-  ) || "";
+  // Capture only the person's name, even if the profession follows on the same line.
+  const explicitName = identityText.match(/\b([A-Z][A-Z'-]+(?:\s+[A-Z][A-Z'-]+){1,3}\s+(?:BIN|BINTI|BT)\.?\s+[A-Z][A-Z'-]+)\b/i)?.[1] || "";
   const nameCandidates = normalizedLines.filter(l =>
     /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) &&
     l.split(/\\s+/).length >= 2 && l.length <= 70 &&
