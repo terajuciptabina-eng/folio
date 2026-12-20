@@ -35,6 +35,7 @@ describe("parseCV multi-format regression", () => {
     expect(result.experience[0].role).toBe("Senior Business Development Manager");
     expect(result.experience[0].dates).toBe("Current position");
     expect(result.experience[1].company).toBe("TERAJU CIPTABINA RESOURCES");
+    expect(result.experience[1].role).toBe("Founder / Managing Director");
   });
 
   it("recognizes Malay headings and sections in a non-standard order", () => {
