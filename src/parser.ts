@@ -85,10 +85,13 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
       if (!isBullet(possibleRole) && !isBullet(possibleEmployer) && possibleRole.length < 90 && possibleEmployer.length < 110) detailEnd -= 2;
     }
     for (let j = i + 1; j < detailEnd; j++) {
-      const item = stripBullet(lines[j]);
-      if (item.length > 18 && !isContact(item)) details.push(item);
+      const rawItem = lines[j];
+      const item = stripBullet(rawItem);
+      if (item.length <= 18 || isContact(item)) continue;
+      if (isBullet(rawItem) || !details.length) details.push(item);
+      else details[details.length - 1] += " " + item;
     }
-    if (role || company) records.push({ role: role || company, company: company || "", dates: lines[i], description: details.join(" ").slice(0, 1200) });
+    if (role || company) records.push({ role: role || company, company: company || "", dates: lines[i], description: details.join(" • ").slice(0, 1200) });
   }
   return records;
 }
@@ -101,7 +104,7 @@ export function parseCV(text: string): Portfolio {
   const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s|]+/i)?.[0] || "";
   const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?/i)?.[0] || "";
 
-  const normalizeSpacedCaps = (value: string) => value.replace(/\b(?:[A-Z]\s+){2,}[A-Z]\b/g, match => match.replace(/\s+/g, "")).replace(/^([A-Z]{5,})(BIN|BINTI)([A-Z]{3,})$/i, "$1 $2 $3");
+  const normalizeSpacedCaps = (value: string) => value.replace(/\b(?:[A-Z]\s+){2,}[A-Z]\b/g, match => match.replace(/\s+/g, "")).replace(/^(BIN|BINTI)([A-Z]{3,})$/i, "$1 $2");
   const normalizedLines = lines.map(normalizeSpacedCaps);
   const nameIndex = normalizedLines.findIndex(l => /\b(BIN|BINTI)\b/i.test(l) && /^[A-Z][A-Z .'-]{4,}$/i.test(l));
   const preceding = nameIndex > 0 ? normalizedLines[nameIndex - 1] : "";
@@ -118,9 +121,15 @@ export function parseCV(text: string): Portfolio {
   const summary = (sections.summary || []).map(stripBullet).filter(x => x.length > 25).join(" ").slice(0, 1800) ||
     introLines.filter(l => l !== name && l !== headline && !isContact(l) && l.length > 75 && !isLikelyHeading(l)).slice(0, 3).join(" ");
 
-  const skills = [...new Set((sections.skills || []).map(stripBullet)
-    .flatMap(line => line.split(/[,;|•]/).map(clean))
-    .filter(line => line.length >= 2 && line.length <= 70 && !isLikelyHeading(line)))].slice(0, 30);
+  const skillLines: string[] = [];
+  for (const raw of sections.skills || []) {
+    const line = clean(raw);
+    if (!line) continue;
+    if (isBullet(line) || !skillLines.length) skillLines.push(stripBullet(line));
+    else skillLines[skillLines.length - 1] += " " + line;
+  }
+  const skills = [...new Set(skillLines.flatMap(line => line.split(/[,;|•]/).map(clean))
+    .filter(line => line.length >= 2 && line.length <= 90 && !isLikelyHeading(line)))].slice(0, 30);
 
   let experience = parseExperience(sections.experience || []);
   if (!experience.length && lines.some(isDateLine)) experience = parseExperience(lines);
