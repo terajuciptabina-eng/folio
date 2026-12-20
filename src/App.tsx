@@ -122,25 +122,55 @@ export default function App() {
   }
   async function publish() {
     if(!portfolio)return;
+    if(published){if(!account){setAuthMode("login");return;}if(!premium){setShowPremium(true);return;}}
     const slug=name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
     const final={...portfolio,sourceText:"",name,headline,summary,photoUrl,template,slug};
+    const claimToken=localStorage.getItem("folio_claim_"+slug)||undefined;
     setBusy(true);setMessage("Preparing your share preview…");
     try {
       const socialImage=await buildSocialPreview(name,headline,photoUrl);
       const publishContent={...final,socialImage};
       setMessage("Publishing your portfolio…");
-      const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:publishContent})});
-      const result=await response.json().catch(()=>({error:"The publishing service returned an unreadable response."})) as {error?:string;slug?:string;url?:string};
-      if(!response.ok) throw new Error(result.error||`Publishing failed (HTTP ${response.status}).`);
+      const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:publishContent,claimToken})});
+      const result=await response.json().catch(()=>({error:"The publishing service returned an unreadable response."})) as {error?:string;slug?:string;url?:string;claimToken?:string};
+      if(!response.ok) throw new Error(result.error||("Publishing failed (HTTP "+response.status+")."));
       const publishedSlug=result.slug||final.slug;
+      if(result.claimToken)localStorage.setItem("folio_claim_"+publishedSlug,result.claimToken);
       const publishedPortfolio={...publishContent,slug:publishedSlug};
       setPortfolio(publishedPortfolio);setPublished(true);setEditing(false);
       setMessage("Your portfolio is live.");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to publish this portfolio.");}
     finally {setBusy(false);}
   }
+  async function submitAuth(e:React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();setAuthBusy(true);
+    try {
+      const response=await fetch("/api/auth/"+authMode,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fullName:authName,email:authEmail,phone:authPhone,password:authPassword})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Unable to sign in.");
+      setAccount(data.account);setPremium(Boolean(data.premium));setAuthMode(null);setAuthPassword("");setMessage("You are signed in.");
+      if(!data.premium)setShowPremium(true);
+    } catch(err){setMessage(err instanceof Error?err.message:"Unable to sign in.");}
+    finally{setAuthBusy(false);}
+  }
+  async function signOut(){
+    await fetch("/api/auth/logout",{method:"POST"});
+    setAccount(null);setPremium(false);setMessage("You have signed out.");
+  }
+  async function startPremium(){
+    setBillingBusy(true);
+    try {
+      const response=await fetch("/api/billing/create",{method:"POST"});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Unable to start checkout.");
+      location.href=data.checkoutUrl;
+    } catch(err){setMessage(err instanceof Error?err.message:"Unable to start checkout.");setShowPremium(false);}
+    finally{setBillingBusy(false);}
+  }
   function download() {
     if(!portfolio)return;
+    if(!account){setAuthMode("login");return;}
+    if(!premium){setShowPremium(true);return;}
     setMessage("Choose Save as PDF in your browser's print dialog.");
     window.setTimeout(()=>window.print(),80);
   }
