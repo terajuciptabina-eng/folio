@@ -62,6 +62,15 @@ export default {
       }
     }
     if (path.startsWith("/api/")) return json({ error: "Not found" }, 404, origin);
+
+    // Serve the built app shell for the domain root and client-side portfolio routes.
+    // run_worker_first sends requests through this Worker before static asset handling.
+    if (req.method === "GET" || req.method === "HEAD") {
+      const assetResponse = await env.ASSETS.fetch(req);
+      if (assetResponse.status !== 404) return assetResponse;
+      const appShellUrl = new URL("/index.html", req.url);
+      return env.ASSETS.fetch(new Request(appShellUrl, req));
+    }
     return env.ASSETS.fetch(req);
   }
 };
