@@ -404,7 +404,7 @@ export default function App() {
 function PortfolioPreview({data}:{data:Portfolio}) {
   const initials=data.name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase();
   const headline=(data.headline||"").replace(/^[•●▪◦‣*\s]+/,"").replace(/[&,:;–—-]+\s*$/,"").trim();
-  return <article className="live-preview">
+  return <article className={`live-preview template-${data.template || "professional"}`}>
     <div className="live-preview-top"><a className="live-brand" href="#"><em>f.</em> folio<small>BY GOMOGIE</small></a><span>PROFESSIONAL PORTFOLIO</span></div>
     <section className="live-hero">
       <div className="live-hero-copy"><div className="live-eyebrow">PROFESSIONAL PROFILE /</div><h2>{data.name}</h2>{headline&&<h3>{headline}</h3>}{data.summary&&<p>{data.summary}</p>}{data.location&&<div className="live-meta"><span>✳ {data.location}</span></div>}</div>
