@@ -97,7 +97,7 @@ export default {
         const skills = Array.isArray(data.skills) ? data.skills : [];
         const education = Array.isArray(data.education) ? data.education : [];
         const initials = String(data.name || row.name).split(/\s+/).map(x => x[0]).slice(0,2).join("").toUpperCase();
-        const parsedHeadline = String(data.headline || "").replace(/^[•●▪◦‣*\\s]+/, "").replace(/[&,:;–—-]+\\s*$/, "").trim();
+        const parsedHeadline = String(data.headline || "").replace(/^[•●▪◦‣*\s]+/, "").replace(/[&,:;–—-]+\s*$/, "").trim();
         const heroHeadline = parsedHeadline && !/^(professional portfolio|professional profile)$/i.test(parsedHeadline)
           ? parsedHeadline
           : String(experience[0]?.role || "").trim();
