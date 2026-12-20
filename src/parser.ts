@@ -29,7 +29,19 @@ export function parseCV(text: string): Portfolio {
     !/\b(CV|RESUME|CURRICULUM VITAE|EXECUTIVE PROFILE|PROFESSIONAL PROFILE)\b/i.test(l) &&
     !isContact(l) && l.split(/\s+/).length >= 2 && l.length <= 70
   );
-  const nameLine = nameCandidates.find(l => /\b(BIN|BINTI)\b/i.test(l)) || nameCandidates[0] || lines.find(l => l.length <= 55 && !isContact(l)) || "Your Name";
+  const binIndex = lines.findIndex(l =>
+    /^[A-Z][A-Z .'-]{5,}$/.test(l) &&
+    /\b(BIN|BINTI)\b/i.test(l) &&
+    !/\b(CV|RESUME|CURRICULUM VITAE|EXECUTIVE PROFILE|PROFESSIONAL PROFILE)\b/i.test(l)
+  );
+  const binLine = binIndex >= 0 ? lines[binIndex] : "";
+  const precedingNameLine = binIndex > 0 ? lines[binIndex - 1] : "";
+  const joinedFullName = binLine && /^[A-Z][A-Z .'-]{5,}$/.test(precedingNameLine) &&
+    !isContact(precedingNameLine) &&
+    !/\b(CV|RESUME|CURRICULUM VITAE|EXECUTIVE PROFILE|PROFESSIONAL PROFILE)\b/i.test(precedingNameLine)
+      ? [precedingNameLine, binLine].join(" ")
+      : "";
+  const nameLine = joinedFullName || nameCandidates.find(l => /\b(BIN|BINTI)\b/i.test(l)) || nameCandidates[0] || lines.find(l => l.length <= 55 && !isContact(l)) || "Your Name";
   const name = clean(nameLine.replace(/\s+(BIN|BINTI)\s+/i, " $1 "));
 
   const headlineLine = lines.find(l =>
