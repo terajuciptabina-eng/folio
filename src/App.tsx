@@ -327,9 +327,9 @@ export default function App() {
             const row=document.createElement("div");
             row.className="pdf-grid-row";
             row.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;break-inside:avoid;page-break-inside:avoid;";
-            row.append(children[i]);
-            if(children[i+1])row.append(children[i+1]);
-            fragment.append(row);
+            row.appendChild(children[i] as Node);
+            if(children[i+1])row.appendChild(children[i+1] as Node);
+            fragment.appendChild(row);
           }
           grid.replaceChildren(fragment);
         });
