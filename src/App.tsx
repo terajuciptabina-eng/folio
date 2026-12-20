@@ -306,7 +306,7 @@ export default function App() {
     {authMode&&<div className="modal-backdrop" role="presentation" onClick={()=>setAuthMode(null)}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={e=>e.stopPropagation()}>
       <button className="modal-close" type="button" onClick={()=>setAuthMode(null)} aria-label="Close">×</button>
       <div className="eyebrow">YOUR FOLIO ACCOUNT</div><h2 id="auth-title">{authMode==="register"?"Create your account":authMode==="forgot"?"Reset your password":"Welcome back"}</h2>
-      <p>{authMode==="register"?"Create an account. We'll email you a verification link before sign-in is enabled.":authMode==="forgot"?"Enter your account email and we'll send a secure reset link if it exists.":"Sign in to access editing and PDF export."}</p>
+      <p>{authMode==="register"?"Create an account. We'll email you a verification link before sign-in is enabled.":authMode==="forgot"?"Enter your account email and we'll send a secure reset link if it exists.":"Sign in to save and publish your portfolio for free. No subscription is needed to use your published link."}</p>
       {authMode!=="forgot"&&<div className="oauth-options">
         <a className="oauth-button" href="/api/auth/oauth/google"><span className="oauth-google-mark">G</span>Continue with Google</a>
         <a className="oauth-button" href="/api/auth/oauth/facebook"><span className="oauth-facebook-mark">f</span>Continue with Facebook</a>
@@ -325,13 +325,23 @@ export default function App() {
     </section></div>}
     {showPremium&&<div className="modal-backdrop" role="presentation" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);}}><section className="account-modal premium-modal" role="dialog" aria-modal="true" aria-labelledby="premium-title" onClick={e=>e.stopPropagation()}>
       <button className="modal-close" type="button" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);}} aria-label="Close">×</button>
-      <div className="eyebrow">CHOOSE YOUR FOLIO ACCESS</div><h2 id="premium-title">Keep it free.<br/>Or unlock more.</h2>
-      <p className="modal-note">Your published digital portfolio and shareable link are free to keep live. Choose a subscription only when you want to edit or save a PDF.</p>
-      <div className="premium-price">RM9.90 <span>/ 30 days</span></div>
-      <ul><li>Edit every section of your portfolio</li><li>Save your portfolio as an A4 PDF</li><li>Update your published portfolio</li><li>Your published portfolio stays public and free to view, even after the subscription expires</li></ul>
-      <button className="primary modal-submit" disabled={billingBusy} onClick={()=>{if(!account){setShowPremium(false);setAuthMode("login");}else void startPremium();}}>{billingBusy?"Preparing checkout…":account?"Subscribe — RM9.90":"Sign in to subscribe"}</button>
-      <button type="button" className="modal-switch" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);setMessage("You can continue using Folio for free. Your published portfolio remains live.");}}>Maintain Free</button>
-      <p className="modal-note">Subscription: RM9.90 for 30 days. Manual renewal. Access starts after payment is verified.</p>
+      <div className="eyebrow">FREE OR PREMIUM — YOU CHOOSE</div><h2 id="premium-title">Your portfolio.<br/>Your choice.</h2>
+      <p className="access-intro">Publish your Digital CV once and use its personal link for free. Subscribe only if you need to make changes or download a PDF.</p>
+      <div className="access-comparison">
+        <section className="access-plan free-plan">
+          <div className="access-plan-label">FREE ACCOUNT</div><h3>Publish & use</h3><div className="access-plan-price">RM0 <span>forever</span></div>
+          <ul><li>Publish your Digital CV and get a personal link</li><li>Share your portfolio and let anyone view it</li><li>Keep your published portfolio online</li><li>Access your portfolio from My Portfolios</li></ul>
+          <div className="access-plan-note">Use your portfolio as it is. No subscription required.</div>
+        </section>
+        <section className="access-plan premium-plan">
+          <div className="access-plan-label">PREMIUM</div><h3>Edit & download</h3><div className="access-plan-price">RM9.90 <span>/ 30 days</span></div>
+          <ul><li>Everything included in Free</li><li>Edit profile, experience, skills and other details</li><li>Update your published Digital CV</li><li>Save or download your portfolio as A4 PDF</li></ul>
+          <div className="access-plan-note">Manual renewal. Your public link stays live even when Premium expires.</div>
+        </section>
+      </div>
+      <button className="primary modal-submit" disabled={billingBusy} onClick={()=>{if(!account){setShowPremium(false);setAuthMode("login");}else void startPremium();}}>{billingBusy?"Preparing checkout…":account?"Get Premium — RM9.90":"Sign in to get Premium"}</button>
+      <button type="button" className="modal-switch" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);setMessage("Free account selected. Your published portfolio stays live and can be shared without a subscription.");}}>Continue with Free — no subscription</button>
+      <p className="modal-note">Premium access begins after payment is verified and lasts 30 days.</p>
     </section></div>}
   </main>;
 }
