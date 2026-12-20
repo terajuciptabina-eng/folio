@@ -97,7 +97,10 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
 }
 
 export function parseCV(text: string): Portfolio {
-  const lines = text.split(/\r?\n/).map(clean).filter(Boolean);
+  // Keep original spacing for name recovery: clean() collapses the double-space
+  // word boundaries used by letter-spaced PDF headings/names.
+  const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const lines = rawLines.map(clean).filter(Boolean);
   const sections = collectSections(lines);
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   const phone = text.match(/(?:\+?\d[\d\s().-]{7,}\d)/)?.[0]?.trim() || "";
@@ -105,9 +108,14 @@ export function parseCV(text: string): Portfolio {
   const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?/i)?.[0] || "";
 
   const normalizeSpacedCaps = (value: string) => value
-    .replace(/(?:^|\s)(?:[A-Z] ){2,}[A-Z](?=\s|$)/g, token => token.replace(/\s+/g, "").trim())
-    .replace(/^(BINTI|BIN)([A-Z]{3,})$/i, "$1 $2");
-  const normalizedLines = lines.map(normalizeSpacedCaps);
+    .split(/\s{2,}/)
+    .map(segment => {
+      const token = segment.trim();
+      return /^[A-Z](?:\s+[A-Z])+$/.test(token) ? token.replace(/\s+/g, "") : token;
+    })
+    .join(" ")
+    .replace(/\b(BINTI|BIN)([A-Z]{3,})\b/gi, "$1 $2");
+  const normalizedLines = rawLines.map(normalizeSpacedCaps);
   const nameIndex = normalizedLines.findIndex(l => /\b(BIN|BINTI)\b/i.test(l) && /^[A-Z][A-Z .'-]{4,}$/i.test(l));
   const preceding = nameIndex > 0 ? normalizedLines[nameIndex - 1] : "";
   const nameCandidates = normalizedLines.filter(l => /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) && l.split(/\s+/).length >= 2 && l.length <= 70 && !isLikelyHeading(l));
