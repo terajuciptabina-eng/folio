@@ -22,7 +22,7 @@ export default function App() {
   const [headline,setHeadline]=useState("");
   const [summary,setSummary]=useState("");
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
-  useEffect(()=>{ const slug=location.pathname.split("/").filter(Boolean)[0]; if(!slug)return; fetch("/api/portfolio/"+encodeURIComponent(slug)).then(r=>r.ok?r.json():null).then(row=>{if(row?.content){const p=row.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPublished(true);setMessage("Portfolio loaded.");}}).catch(()=>{}); },[]);
+  useEffect(()=>{ const slug=location.pathname.split("/").filter(Boolean)[0]; if(!slug)return; fetch("/api/portfolio/"+encodeURIComponent(slug)).then(r=>r.ok?r.json():null).then((row: {content?: unknown}|null)=>{if(row?.content){const p=row.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPublished(true);setMessage("Portfolio loaded.");}}).catch(()=>{}); },[]);
 
   async function handleFile(file?:File) {
     if(!file)return;
@@ -42,7 +42,7 @@ export default function App() {
     setBusy(true);setMessage("Publishing your portfolio…");
     try {
       const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:final})});
-      const result=await response.json();
+      const result=await response.json() as {error?:string};
       if(!response.ok) throw new Error(result.error||"Unable to publish this portfolio.");
       setPortfolio(final);setPublished(true);setEditing(false);
       setMessage("Your portfolio is live.");
