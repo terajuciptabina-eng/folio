@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, Download, Globe2, LoaderCircle, Sparkles, UploadCloud } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, Globe2, LoaderCircle, Share2, Sparkles, UploadCloud } from "lucide-react";
 import { extractCVName, extractCVPhoto, parseCV, readCV } from "./parser";
 import type { Portfolio } from "./types";
 import { createPortfolioPdf } from "./pdf-export";
@@ -333,7 +333,7 @@ export default function App() {
     <nav className="public-nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span>PROFESSIONAL PORTFOLIO</span></nav>
     {publicLoading&&<div className="public-state">Loading portfolio…</div>}
     {!publicLoading&&publicNotFound&&<div className="public-state"><h1>Portfolio unavailable</h1><p>This portfolio link may be incorrect or the portfolio is no longer published.</p><a href="/">Visit Folio</a></div>}
-    {!publicLoading&&portfolio&&<><PortfolioPreview data={portfolio}/><footer className="public-footer"><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer></>}
+    {!publicLoading&&portfolio&&<><PortfolioPreview data={portfolio} showShare/><footer className="public-footer"><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer></>}
   </main>;
   return <main className="shell">
     <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><div className="nav-account"><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>document.getElementById("my-portfolios")?.scrollIntoView({behavior:"smooth"})}>My portfolios</button><span className={`plan-status ${premium?"is-premium":"is-free"}`}>{premium?"PREMIUM":"FREE"}{premium&&premiumExpiresAt&&<small>Until {new Date(premiumExpiresAt.replace(" ","T")+"Z").toLocaleDateString()}</small>}</span><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>void signOut()}>Sign out</button></>:<button className="nav-link" onClick={()=>setAuthMode("login")}>Sign in</button>}</div></nav>
@@ -399,7 +399,7 @@ export default function App() {
         </div>
         {published&&!premium&&<p className="template-plan-note">You can preview all four designs. Applying a different design to an already published portfolio is an update and requires Premium.</p>}
       </section>
-      {currentPortfolio&&<PortfolioPreview data={currentPortfolio}/>}
+      {currentPortfolio&&<PortfolioPreview data={currentPortfolio} showShare={published}/>}
       <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" disabled={busy} onClick={()=>pendingPdfFile?void saveGeneratedPdf():void download()}><Download size={17}/> {busy?"Generating PDF…":pendingPdfFile?"Save PDF to Files":"Save as PDF"}</button></div>
       {(published||message!=="Your portfolio has been generated.")&&<div className="published" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<div className="published-link"><a className="view-digital-cv" href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))} target="_blank" rel="noreferrer"><Globe2 size={15}/> View your Digital CV <ArrowRight size={14}/></a><small>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</small></div>}</span></div>}
     </section>}
@@ -449,11 +449,21 @@ export default function App() {
   </main>;
 }
 
-function PortfolioPreview({data}:{data:Portfolio}) {
+function PortfolioPreview({data,showShare=false}:{data:Portfolio;showShare?:boolean}) {
+  const [copied,setCopied]=useState(false);
+  const portfolioUrl=window.location.pathname.split("/").filter(Boolean).length>0?window.location.href:window.location.origin+"/"+data.slug;
+  async function copyPortfolioLink(){
+    try{await navigator.clipboard.writeText(portfolioUrl);setCopied(true);window.setTimeout(()=>setCopied(false),2200);}
+    catch{const field=document.createElement("textarea");field.value=portfolioUrl;field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();const ok=document.execCommand("copy");field.remove();if(ok){setCopied(true);window.setTimeout(()=>setCopied(false),2200);}else window.prompt("Copy your Digital CV link:",portfolioUrl);}
+  }
+  async function sharePortfolio(){
+    if(navigator.share){try{await navigator.share({title:data.name+" — Folio Digital CV",text:"View my professional Digital CV",url:portfolioUrl});return;}catch(error){if(error instanceof Error&&error.name==="AbortError")return;}}
+    await copyPortfolioLink();
+  }
   const initials=data.name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase();
   const headline=(data.headline||"").replace(/^[•●▪◦‣*\s]+/,"").replace(/[&,:;–—-]+\s*$/,"").trim();
   return <article className={`live-preview template-${data.template || "professional"}`}>
-    <div className="live-preview-top"><a className="live-brand" href="#"><em>f.</em> folio<small>BY GOMOGIE</small></a><span>PROFESSIONAL PORTFOLIO</span></div>
+    <div className="live-preview-top"><a className="live-brand" href="#"><em>f.</em> folio<small>BY GOMOGIE</small></a><div className="live-top-actions"><span>PROFESSIONAL PORTFOLIO</span>{showShare&&<div className="live-share-actions"><button type="button" onClick={()=>void sharePortfolio()} aria-label="Share Digital CV" title="Share Digital CV"><Share2 size={15}/><span>Share</span></button><button type="button" onClick={()=>void copyPortfolioLink()} aria-label="Copy Digital CV link" title="Copy Digital CV link">{copied?<Check size={15}/>:<Copy size={15}/>}<span>{copied?"Copied":"Copy link"}</span></button></div>}</div></div>
     <section className="live-hero">
       <div className="live-hero-copy"><div className="live-eyebrow">PROFESSIONAL PROFILE /</div><h2>{data.name}</h2>{headline&&<h3>{headline}</h3>}{data.summary&&<p>{data.summary}</p>}{data.location&&<div className="live-meta"><span>✳ {data.location}</span></div>}</div>
       <div className="live-portrait">{data.photoUrl?<img src={data.photoUrl} alt={data.name}/>:<b>{initials}</b>}</div>
