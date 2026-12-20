@@ -104,7 +104,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
 export function parseCV(text: string, detectedName = ""): Portfolio {
   // Keep original spacing for name recovery: clean() collapses the double-space
   // word boundaries used by letter-spaced PDF headings/names.
-  const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(line => Boolean(line) && !/^\[\[FOLIO_(?:PAGE|COLUMN)_\d+\]\]$/.test(line));
+  const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(line => Boolean(line) && !/^\[\[FOLIO_PAGE_\d+\]\]$/.test(line));
   const lines = rawLines.map(clean).filter(Boolean);
   const sections = collectSections(lines);
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
