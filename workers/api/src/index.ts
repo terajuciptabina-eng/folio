@@ -82,7 +82,7 @@ async function createAuthToken(env: Env, accountId: string, purpose: "verify_ema
   return token;
 }
 
-const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
 const randomBase64url = (size=32) => base64url(crypto.getRandomValues(new Uint8Array(size)));
 async function hmacHex(secret:string,value:string){
   const key=await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
