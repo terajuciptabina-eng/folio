@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCV } from "../src/parser";
+import { normalizeHeaderNameSpacing, parseCV } from "../src/parser";
 
 describe("parseCV multi-format regression", () => {
   it("uses the verified candidate name and never emits a placeholder", () => {
@@ -7,6 +7,12 @@ describe("parseCV multi-format regression", () => {
     expect(result.name).toBe("Nur Atikah Rakman");
     expect(result.slug).toBe("nur-atikah-rakman");
     expect(() => parseCV("Professional Summary\nA senior professional with a long and detailed career background.")).toThrow(/nama pemilik CV/i);
+  });
+
+  it("rejoins letter-spaced names while preserving the spaces between words", () => {
+    expect(normalizeHeaderNameSpacing("N U R  S Y U H A D A  ")).toBe("NUR SYUHADA");
+    expect(normalizeHeaderNameSpacing("B I N T I  R O S L A N")).toBe("BINTI ROSLAN");
+    expect(normalizeHeaderNameSpacing("MOHD ASYRAF REEZA")).toBe("MOHD ASYRAF REEZA");
   });
 
   it("repairs a split Nur name and formats an uppercase role as a professional title", () => {
