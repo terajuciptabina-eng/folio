@@ -93,7 +93,7 @@ export async function extractCVPhoto(file: File): Promise<string> {
     const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, {
       convertImage: mammoth.images.imgElement(async image => ({ src: await image.read("base64").then((b64: string) => "data:" + image.contentType + ";base64," + b64) }))
     });
-    const match = result.value.match(/<img[^>]+src="(data:image\\/(?:png|jpeg|jpg|webp);base64,[^"]+)"/i);
+    const match = result.value.match(/<img[^>]+src="(data:image\/(?:png|jpeg|jpg|webp);base64,[^"]+)"/i);
     if (match) return match[1];
     return "";
   }
@@ -132,7 +132,8 @@ export async function extractCVPhoto(file: File): Promise<string> {
   candidates.sort((a, b) => b.score - a.score);
   return candidates[0]?.url || "";
 }
-\nexport async function readCV(file: File): Promise<string> {
+
+export async function readCV(file: File): Promise<string> {
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
     const pdfjs = await import("pdfjs-dist");
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
