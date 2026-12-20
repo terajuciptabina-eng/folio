@@ -91,6 +91,7 @@ export default function App() {
   const [photoUrl,setPhotoUrl]=useState("");
   const publicSlug=location.pathname.split("/").filter(Boolean)[0] || "";
   const publicRoute=Boolean(publicSlug);
+  const printMode=new URLSearchParams(location.search).get("print")==="1";
   const [publicLoading,setPublicLoading]=useState(publicRoute);
   const [publicNotFound,setPublicNotFound]=useState(false);
   const [account,setAccount]=useState<{id:string;fullName:string;email:string;phone:string}|null>(null);
@@ -166,10 +167,11 @@ export default function App() {
   },[account]);
   useEffect(()=>{if(!account||accountLoading)return;const slug=localStorage.getItem("folio_pending_claim");if(!slug)return;const token=localStorage.getItem("folio_claim_"+slug);if(!token){setMessage("Please open the original temporary portfolio link on this device to save it to your account.");return;}let active=true;fetch("/api/portfolio/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug,claimToken:token})}).then(async r=>{const data:any=await r.json();if(!r.ok)throw new Error(data.error||"Unable to save this portfolio.");return data;}).then(()=>{if(!active)return;localStorage.removeItem("folio_claim_"+slug);localStorage.removeItem("folio_pending_claim");setMessage("Your Digital CV has been saved to My Portfolios. Its original link is unchanged.");fetch("/api/portfolios").then(r=>r.json()).then((d:any)=>setMyPortfolios(Array.isArray(d.portfolios)?d.portfolios:[]));history.replaceState(null,"",location.pathname);}).catch(e=>{if(active)setMessage(e instanceof Error?e.message:"Unable to save this portfolio.");});return()=>{active=false;};},[account,accountLoading]);
   function openSavedPortfolio(item:{slug:string;name:string;updatedAt:string;content:Portfolio}){
-    const p=item.content;setPortfolio(p);setTemplate(p.template||"executive");setName(p.name||item.name);setHeadline(p.headline||"");setSummary(p.summary||"");setPhotoUrl(p.photoUrl||"");setPublished(true);setEditing(false);setFileName("Saved portfolio");setMessage("Your saved portfolio is ready to edit.");window.scrollTo({top:0,behavior:"smooth"});
+    const p=item.content;setPortfolio(p);setTemplate(p.template||"executive");setName(p.name||item.name);setHeadline(p.headline||"");setSummary(p.summary||"");setPhotoUrl(p.photoUrl||"");setPublished(true);setEditing(true);setFileName("Saved portfolio");setMessage("Your saved Digital CV is open for editing.");window.scrollTo({top:0,behavior:"smooth"});
   }
 
   useEffect(()=>{ if(!publicRoute)return; let active=true; fetch("/api/portfolio/"+encodeURIComponent(publicSlug)).then(async r=>r.ok?await r.json():null).then((row: unknown)=>{if(!active)return;const record=row as {content?: unknown}|null;if(record?.content){const p=record.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPhotoUrl(p.photoUrl||"");setPublished(true);}else setPublicNotFound(true);}).catch(()=>{if(active)setPublicNotFound(true);}).finally(()=>{if(active)setPublicLoading(false);});return()=>{active=false;}; },[]);
+  useEffect(()=>{if(!publicRoute||!printMode||publicLoading||!portfolio)return;let active=true;const timer=window.setTimeout(async()=>{try{await document.fonts.ready;const images=Array.from(document.images);await Promise.all(images.map(img=>img.decode().catch(()=>undefined)));}catch{}if(active)window.print();},700);return()=>{active=false;window.clearTimeout(timer);};},[publicRoute,printMode,publicLoading,portfolio]);
 
   async function handleFile(file?:File) {
     if(!file)return;
@@ -284,8 +286,11 @@ export default function App() {
   function download() {
     if(!portfolio)return;
     if(!premium){setSubscriptionIntent("pdf");setShowPremium(true);return;}
-    setMessage("Choose Save as PDF in your browser's print dialog.");
-    window.setTimeout(()=>window.print(),80);
+    if(!published){setMessage("Publish your Digital CV first, then save the published version as PDF.");return;}
+    const slug=portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
+    if(!slug){setMessage("Your Digital CV link is not ready yet. Publish it first.");return;}
+    setMessage("Opening your published Digital CV for A4 PDF export…");
+    window.open("/"+encodeURIComponent(slug)+"?print=1","_blank","noopener,noreferrer");
   }
   if(publicRoute) return <main className="public-shell">
     <nav className="public-nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span>PROFESSIONAL PORTFOLIO</span></nav>
@@ -305,7 +310,7 @@ export default function App() {
     </section>
     {account&&<section className="my-portfolios" id="my-portfolios">
       <div className="my-portfolios-head"><div><div className="eyebrow">YOUR FOLIO LIBRARY</div><h2>My portfolios</h2><p>Return to a portfolio you've already created.</p></div><span className="portfolio-count">{myPortfolios.length} {myPortfolios.length===1?"PORTFOLIO":"PORTFOLIOS"}</span></div>
-      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Open portfolio</button></div></article>)}</div>}
+      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Edit portfolio</button></div></article>)}</div>}
     </section>}
     {portfolio&&<section className="workspace">
       <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!premium){setSubscriptionIntent("edit");setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":"Edit details"}</button></div>
