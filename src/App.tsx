@@ -120,6 +120,8 @@ export default function App() {
   const [portfoliosError,setPortfoliosError]=useState("");
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
+  // Single source of truth for editor preview, published Digital CV and PDF export.
+  const currentPortfolio=useMemo<Portfolio|null>(()=>portfolio?{...portfolio,name,headline,summary,photoUrl,template}:null,[portfolio,name,headline,summary,photoUrl,template]);
   useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setBillingPhone(data.account?.phone||"");setPremium(Boolean(data.premium));setPremiumExpiresAt(data.subscription?.expires_at||null);if(data.account){try{const raw=sessionStorage.getItem("folio_pending_publish");if(raw){const draft=JSON.parse(raw) as {portfolio:Portfolio;name:string;headline:string;summary:string;photoUrl:string;template:Portfolio["template"]};setPortfolio(draft.portfolio);setName(draft.name);setHeadline(draft.headline);setSummary(draft.summary);setPhotoUrl(draft.photoUrl);setTemplate(draft.template);setPendingPublish(true);setMessage("Signed in. Restoring your portfolio preview…");}}catch{sessionStorage.removeItem("folio_pending_publish");}}}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
@@ -186,10 +188,10 @@ export default function App() {
     finally {setBusy(false);}
   }
   async function publish() {
-    if(!portfolio)return;
+    if(!currentPortfolio)return;
     if(published&&!premium){setSubscriptionIntent("update");setShowPremium(true);return;}
     const slug=name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
-    const final={...portfolio,sourceText:"",name,headline,summary,photoUrl,template,slug};
+    const final={...currentPortfolio,sourceText:"",slug};
     const claimToken=localStorage.getItem("folio_claim_"+slug)||undefined;
     setBusy(true);setMessage("Preparing your share preview…");
     try {
@@ -348,7 +350,7 @@ export default function App() {
         <label>One qualification per line<textarea rows={4} value={portfolio.education.join("\n")} onChange={e=>setPortfolio({...portfolio,education:e.target.value.split("\n").map(x=>x.trim()).filter(Boolean)})}/></label>
         <div className="template-picker"><strong>Choose a portfolio design</strong>{templates.map(t=><button type="button" key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div>
       </div>}
-      <PortfolioPreview data={{...portfolio,name,headline,summary,photoUrl,template}}/>
+      {currentPortfolio&&<PortfolioPreview data={currentPortfolio}/ >}
       <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" onClick={download}><Download size={17}/> Save as PDF</button></div>
       {(published||message!=="Your portfolio has been generated.")&&<div className="published" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<div className="published-link"><a className="view-digital-cv" href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))} target="_blank" rel="noreferrer"><Globe2 size={15}/> View your Digital CV <ArrowRight size={14}/></a><small>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</small></div>}</span></div>}
     </section>}
