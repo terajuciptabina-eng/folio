@@ -326,7 +326,7 @@ export default function App() {
       // A4 portrait has a fixed content width; do not export at iPhone viewport width.
       const exportWidth=794;
       exportHost=document.createElement("div");
-      exportHost.style.cssText=`position:fixed;left:-12000px;top:0;width:${exportWidth}px;z-index:-1;background:transparent;pointer-events:none;`;
+      exportHost.style.cssText=`position:absolute;left:0;top:0;width:${exportWidth}px;z-index:2147483647;background:transparent;pointer-events:none;`;
       const clone=target.cloneNode(true) as HTMLElement;
       clone.style.width=exportWidth+"px";
       clone.style.maxWidth=exportWidth+"px";
