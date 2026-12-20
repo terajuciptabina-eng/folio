@@ -236,3 +236,38 @@
   .live-share-actions{gap:6px}
   .live-share-actions button{min-height:36px;padding:8px 10px;font-size:10px}
 }
+
+/* Mobile account navigation: use a deliberate two-row layout instead of squeezing
+   the logo, plan badge, email and actions into one overflowing line. */
+@media(max-width:650px){
+  .shell{padding-left:18px;padding-right:18px}
+  .nav{
+    height:auto;
+    min-height:0;
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    justify-content:stretch;
+    align-items:center;
+    gap:12px;
+    padding:12px 0 14px;
+  }
+  .nav>.brand{min-width:0;font-size:23px;gap:8px;white-space:nowrap}
+  .nav>.brand .brand-mark{flex:0 0 auto}
+  .nav>.brand .by{font-size:11px}
+  .nav-account{
+    width:100%;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:"portfolios plan" "email signout";
+    align-items:center;
+    justify-content:stretch;
+    gap:8px 12px;
+    min-width:0;
+  }
+  .nav-account>.nav-link:first-of-type{grid-area:portfolios;justify-self:start}
+  .nav-account>.plan-status{grid-area:plan;justify-self:end}
+  .nav-account>.account-email{grid-area:email;max-width:100%;min-width:0;font-size:10px;white-space:nowrap;text-overflow:ellipsis}
+  .nav-account>.nav-link:last-of-type{grid-area:signout;justify-self:end}
+  .nav-link{font-size:12px;padding:7px 0;white-space:nowrap}
+  .plan-status{padding:6px 10px}
+}
