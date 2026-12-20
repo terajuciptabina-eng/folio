@@ -13,16 +13,16 @@ export const normalizePersonName = (value: string) => {
       words.splice(i + 1, 2, words[i + 1] + words[i + 2]);
     }
   }
-  return words.map((word, index) => {
+  return words.map(word => {
     if (/^(bt|bin|binti)$/i.test(word)) return word.toUpperCase();
-    return word.toLowerCase().replace(/(^|[-'])\\p{L}/gu, match => match.toUpperCase());
+    return word.toLowerCase().replace(/(^|[-'])\p{L}/gu, match => match.toUpperCase());
   }).join(" ");
 };
 
 const formatProfessionalTitle = (value: string) => value
   .toLowerCase()
-  .replace(/\\b(bim|cad|it|hr|qa|qc|m&e|hvac|cfo|ceo)\\b/gi, token => token.toUpperCase())
-  .replace(/(^|[\\s/&(-])([\\p{L}])/gu, (_match, separator, letter) => separator + letter.toUpperCase());
+  .replace(/\b(bim|cad|it|hr|qa|qc|m&e|hvac|cfo|ceo)\b/gi, token => token.toUpperCase())
+  .replace(/(^|[\s/&(-])([\p{L}])/gu, (_match, separator, letter) => separator + letter.toUpperCase());
 
 
 const headingAliases: Record<string, string[]> = {
