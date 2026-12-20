@@ -299,7 +299,36 @@ export async function extractCVPhoto(file: File): Promise<string> {
   const candidates: { url: string; score: number }[] = [];
   const addImage = (source: CanvasImageSource, width: number, height: number) => {
     if (width < 80 || height < 80 || width / height < 0.45 || width / height > 1.8) return;
-    const score = Math.min(width, height) * (width / height >= 0.65 && width / height <= 1.25 ? 1.35 : 0.8);
+
+    // PDF generators frequently embed empty black square XObjects as masks or
+    // placeholders before the real portrait. Reject visually empty assets
+    // before ranking by dimensions, otherwise a huge black mask wins.
+    const sample = document.createElement("canvas");
+    sample.width = 32; sample.height = 32;
+    const sampleContext = sample.getContext("2d", { willReadFrequently: true });
+    if (!sampleContext) return;
+    try {
+      sampleContext.drawImage(source, 0, 0, 32, 32);
+      const pixels = sampleContext.getImageData(0, 0, 32, 32).data;
+      let luminanceTotal = 0, luminanceSquaredTotal = 0, visiblePixels = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const luminance = 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+        luminanceTotal += luminance;
+        luminanceSquaredTotal += luminance * luminance;
+        if (luminance > 22) visiblePixels++;
+      }
+      const count = pixels.length / 4;
+      const average = luminanceTotal / count;
+      const variance = luminanceSquaredTotal / count - average * average;
+      if (average < 24 || visiblePixels / count < 0.08 || variance < 18) return;
+    } catch {
+      // Cross-origin or unsupported image sources are not safe to export.
+      return;
+    }
+
+    const aspect = width / height;
+    const portraitBonus = aspect >= 0.55 && aspect <= 0.9 ? 1.8 : aspect >= 0.9 && aspect <= 1.2 ? 1.1 : 0.7;
+    const score = Math.min(width, height) * portraitBonus;
     const canvas = document.createElement("canvas");
     const side = Math.min(width, height);
     const sx = Math.max(0, (width - side) / 2), sy = Math.max(0, (height - side) / 2);
