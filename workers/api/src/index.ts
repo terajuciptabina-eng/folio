@@ -250,9 +250,21 @@ async function verifyToyyibPayPayment(env: Env, gateway: Awaited<ReturnType<type
   try { transactions = JSON.parse(raw); } catch { throw new Error("ToyyibPay returned an unreadable transaction response."); }
   return Array.isArray(transactions) && transactions.some(t =>
     t.billpaymentStatus === "1" &&
-    Number(t.billpaymentAmount) === 9.9 &&
+    Math.round(Number(t.billpaymentAmount) * 100) === 990 &&
     t.billExternalReferenceNo === orderId
   );
+}
+function paymentGatewayCandidates(env: Env, storedMode?: string) {
+  if (storedMode === "sandbox" || storedMode === "live") return [resolveToyyibPayConfig(env, storedMode)];
+  return [resolveToyyibPayConfig(env, "live"), resolveToyyibPayConfig(env, "sandbox")];
+}
+async function verifyPaymentForStoredMode(env: Env, storedMode: string | null | undefined, billCode: string, orderId: string) {
+  for (const gateway of paymentGatewayCandidates(env, storedMode || undefined)) {
+    if (!gateway.secretKey) continue;
+    try { if (await verifyToyyibPayPayment(env, gateway, billCode, orderId)) return gateway; }
+    catch { /* Continue to the alternate configured gateway for legacy orders. */ }
+  }
+  return null;
 }
 async function activateVerifiedPayment(env: Env, paymentId: string, refno: string) {
   // D1 batch is atomic: payment settlement, subscription activation and the
@@ -534,8 +546,8 @@ export default {
       try { gateway = await toyyibPayConfig(env); } catch { return json({ error: "ToyyibPay mode configuration is invalid." }, 503, origin); }
       if (!gateway.secretKey || !gateway.categoryCode) return json({ error: "ToyyibPay is not configured for the selected mode. Add the matching server-side Worker secrets." }, 503, origin);
       const orderId = "FOLIO-" + crypto.randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase();
-      await env.DB.prepare("INSERT INTO payments (id,account_id,order_id,amount_sen,status) VALUES (?,?,?,?, 'pending')")
-        .bind(crypto.randomUUID(), account.id, orderId, 990).run();
+      await env.DB.prepare("INSERT INTO payments (id,account_id,order_id,amount_sen,status,gateway_mode) VALUES (?,?,?,?, 'pending',?)")
+        .bind(crypto.randomUUID(), account.id, orderId, 990, gateway.mode).run();
       try {
         const base = gateway.baseUrl;
         const form = new URLSearchParams({
@@ -582,29 +594,31 @@ export default {
       }
     }
     if (path === "/api/billing/callback" && req.method === "POST") {
-      let gateway: Awaited<ReturnType<typeof toyyibPayConfig>>;
-      try { gateway = await toyyibPayConfig(env); } catch { return new Response("Gateway configuration invalid", { status: 503 }); }
-      if (!gateway.secretKey) return new Response("Gateway not configured", { status: 503 });
       const form = await req.formData();
       const status = String(form.get("status") || ""), orderId = String(form.get("order_id") || "");
       const refno = String(form.get("refno") || ""), billCode = String(form.get("billcode") || "");
       const receivedHash = String(form.get("hash") || "");
       if (!/^[123]$/.test(status) || !orderId || !refno || !billCode) return new Response("Invalid callback", { status: 400 });
-      const expected = callbackHash(gateway.secretKey, status, orderId, refno);
-      if (receivedHash.length !== expected.length) return new Response("Invalid signature", { status: 403 });
-      const signatureA = encoder.encode(receivedHash), signatureB = encoder.encode(expected);
-      let signatureDiff = 0; for (let i=0;i<signatureA.length;i++) signatureDiff |= signatureA[i] ^ signatureB[i];
-      if (signatureDiff !== 0) return new Response("Invalid signature", { status: 403 });
-      const payment = await env.DB.prepare("SELECT id,account_id,amount_sen,status,bill_code FROM payments WHERE order_id=?")
-        .bind(orderId).first<{id:string;account_id:string;amount_sen:number;status:string;bill_code:string|null}>();
+      const payment = await env.DB.prepare("SELECT id,account_id,amount_sen,status,bill_code,gateway_mode FROM payments WHERE order_id=?")
+        .bind(orderId).first<{id:string;account_id:string;amount_sen:number;status:string;bill_code:string|null;gateway_mode:string|null}>();
       if (!payment || payment.bill_code !== billCode || payment.amount_sen !== 990) return new Response("Payment reference not found", { status: 404 });
+      let verifiedGateway: ReturnType<typeof resolveToyyibPayConfig> | null = null;
+      for (const candidate of paymentGatewayCandidates(env, payment.gateway_mode || undefined)) {
+        if (!candidate.secretKey) continue;
+        const expected = callbackHash(candidate.secretKey, status, orderId, refno);
+        if (receivedHash.length !== expected.length) continue;
+        const left = encoder.encode(receivedHash), right = encoder.encode(expected);
+        let diff = 0; for (let i=0;i<left.length;i++) diff |= left[i] ^ right[i];
+        if (diff === 0) { verifiedGateway = candidate; break; }
+      }
+      if (!verifiedGateway) return new Response("Invalid signature", { status: 403 });
       if (status === "3") {
         await env.DB.prepare("UPDATE payments SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(payment.id).run();
         return new Response("OK", { status: 200 });
       }
       if (status !== "1") return new Response("OK", { status: 200 });
       try {
-        const verified = await verifyToyyibPayPayment(env, gateway, billCode, orderId);
+        const verified = await verifyToyyibPayPayment(env, verifiedGateway, billCode, orderId);
         if (!verified) return new Response("Payment not verified", { status: 403 });
         await activateVerifiedPayment(env, payment.id, refno);
         return new Response("OK", { status: 200 });
@@ -621,15 +635,13 @@ export default {
         return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=" + (statusId === "3" ? "failed" : "pending"), 302);
       }
       try {
-        const payment = await env.DB.prepare("SELECT id,amount_sen,status,bill_code FROM payments WHERE order_id=?")
-          .bind(orderId).first<{id:string;amount_sen:number;status:string;bill_code:string|null}>();
+        const payment = await env.DB.prepare("SELECT id,amount_sen,status,bill_code,gateway_mode FROM payments WHERE order_id=?")
+          .bind(orderId).first<{id:string;amount_sen:number;status:string;bill_code:string|null;gateway_mode:string|null}>();
         if (!payment || payment.bill_code !== billCode || payment.amount_sen !== 990) {
           return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
         }
-        const gateway = await toyyibPayConfig(env);
-        if (!gateway.secretKey) return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
-        const verified = await verifyToyyibPayPayment(env, gateway, billCode, orderId);
-        if (!verified) return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+        const gateway = await verifyPaymentForStoredMode(env, payment.gateway_mode, billCode, orderId);
+        if (!gateway) return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
         await activateVerifiedPayment(env, payment.id, "return-url-verified");
         return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=success", 302);
       } catch (error) {
@@ -640,16 +652,15 @@ export default {
     if (path === "/api/billing/reconcile" && req.method === "GET") {
       const account = await currentAccount(req, env);
       if (!account) return json({ premium: false, status: "sign-in-required" }, 401, origin);
-      const payment = await env.DB.prepare("SELECT id,order_id,bill_code,amount_sen FROM payments WHERE account_id=? AND status IN ('pending','paid') AND subscription_activated_at IS NULL ORDER BY created_at DESC LIMIT 1")
-        .bind(account.id).first<{id:string;order_id:string;bill_code:string|null;amount_sen:number}>();
+      const payment = await env.DB.prepare("SELECT id,order_id,bill_code,amount_sen,gateway_mode FROM payments WHERE account_id=? AND status IN ('pending','paid') AND subscription_activated_at IS NULL ORDER BY created_at DESC LIMIT 1")
+        .bind(account.id).first<{id:string;order_id:string;bill_code:string|null;amount_sen:number;gateway_mode:string|null}>();
       if (!payment || !payment.bill_code || payment.amount_sen !== 990) {
         const sub = await env.DB.prepare("SELECT status,expires_at FROM subscriptions WHERE account_id=?").bind(account.id).first<{status:string;expires_at:string|null}>();
         return json({ premium: Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now()), status: "no-unsettled-payment" }, 200, origin);
       }
       try {
-        const gateway = await toyyibPayConfig(env);
-        if (!gateway.secretKey) return json({ premium: false, status: "verification-unavailable" }, 503, origin);
-        const verified = await verifyToyyibPayPayment(env, gateway, payment.bill_code, payment.order_id);
+        const gateway = await verifyPaymentForStoredMode(env, payment.gateway_mode, payment.bill_code, payment.order_id);
+        const verified = Boolean(gateway);
         if (verified) await activateVerifiedPayment(env, payment.id, "return-url-reconciled");
         const sub = await env.DB.prepare("SELECT status,expires_at FROM subscriptions WHERE account_id=?").bind(account.id).first<{status:string;expires_at:string|null}>();
         const premium = Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now());
