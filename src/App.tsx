@@ -38,7 +38,7 @@ export default function App() {
   }
   async function publish() {
     if(!portfolio)return;
-    const final={...portfolio,name,headline,summary,template,slug:portfolio.slug};
+    const {sourceText: _privateSourceText, ...publicPortfolio}=portfolio;\n    const final={...publicPortfolio,name,headline,summary,template,slug:portfolio.slug};
     setBusy(true);setMessage("Publishing your portfolio…");
     try {
       const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:final})});
