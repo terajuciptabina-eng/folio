@@ -314,7 +314,7 @@ export default function App() {
       if(!win.html2pdf)throw new Error("The PDF export engine did not initialise.");
       await document.fonts.ready;
       exportHost=document.createElement("div");
-      exportHost.style.cssText="position:fixed;left:-12000px;top:0;width:794px;z-index:-1;background:#fff;pointer-events:none;";
+      exportHost.style.cssText="position:absolute;left:0;top:0;width:794px;z-index:-1;background:#fff;pointer-events:none;";
       const clone=target.cloneNode(true) as HTMLElement;
       clone.style.cssText+=";width:794px;max-width:794px;min-width:794px;margin:0;border-radius:0;box-shadow:none;";
       exportHost.appendChild(clone);document.body.appendChild(exportHost);
@@ -384,7 +384,7 @@ export default function App() {
       const blob:Blob=await win.html2pdf().set({
         margin:0,filename,
         image:{type:"jpeg",quality:0.98},
-        html2canvas:{scale:1.4,useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
+        html2canvas:{scale:(/iPad|iPhone|iPod/.test(navigator.userAgent)?1:1.4),useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
         pagebreak:{mode:["css","legacy"],avoid:[".pdf-grid-row",".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
       }).from(clone).outputPdf("blob");
