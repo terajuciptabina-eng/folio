@@ -112,6 +112,7 @@ export default function App() {
   const [showPremium,setShowPremium]=useState(false);
   const [subscriptionIntent,setSubscriptionIntent]=useState<"edit"|"pdf"|"update"|null>(null);
   const [pendingPublish,setPendingPublish]=useState(false);
+  const [autoPublishAfterUpload,setAutoPublishAfterUpload]=useState(false);
   const [billingBusy,setBillingBusy]=useState(false);
   const [billingError,setBillingError]=useState("");
   const [billingPhone,setBillingPhone]=useState("");
@@ -185,7 +186,7 @@ export default function App() {
       if(!detectedName) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon jelas pada bahagian atas dokumen.");
       const data=parseCV(text,detectedName);
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
-      setMessage("Your portfolio is ready. Choose a design and review the sections before publishing.");
+      setMessage("Your portfolio is ready. Publishing it automatically…");setAutoPublishAfterUpload(true);
       window.setTimeout(()=>document.getElementById("portfolio-workspace")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to read this CV.");}
     finally {setBusy(false);}
@@ -223,6 +224,7 @@ export default function App() {
     finally {setBusy(false);}
   }
   useEffect(()=>{if(account&&pendingPublish&&!accountLoading){setPendingPublish(false);void publish();}},[account,pendingPublish,accountLoading]);
+  useEffect(()=>{if(autoPublishAfterUpload&&portfolio&&!accountLoading&&!busy){setAutoPublishAfterUpload(false);void publish();}},[autoPublishAfterUpload,portfolio,accountLoading,busy]);
 
   async function submitAuth(e:React.FormEvent<HTMLFormElement>) {
     e.preventDefault();setAuthBusy(true);setAuthFeedback("");
@@ -356,7 +358,7 @@ export default function App() {
         <label>One qualification per line<textarea rows={4} value={portfolio.education.join("\n")} onChange={e=>setPortfolio({...portfolio,education:e.target.value.split("\n").map(x=>x.trim()).filter(Boolean)})}/></label>
         
       </div>}
-      <div className="template-picker"><strong>Choose a portfolio design</strong>{templates.map(t=><button type="button" key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div>
+      <div className="auto-template-note"><Check size={15}/> Design automatically selected: <strong>{selected.name}</strong></div>
       {currentPortfolio&&<PortfolioPreview data={currentPortfolio}/>}
       <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" onClick={download}><Download size={17}/> Save as PDF</button></div>
       {(published||message!=="Your portfolio has been generated.")&&<div className="published" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<div className="published-link"><a className="view-digital-cv" href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))} target="_blank" rel="noreferrer"><Globe2 size={15}/> View your Digital CV <ArrowRight size={14}/></a><small>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</small></div>}</span></div>}
