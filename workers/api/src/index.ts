@@ -477,6 +477,7 @@ export default {
       if (new TextEncoder().encode(contentText).length > 1_000_000) return json({ error: "Portfolio content exceeds the 1 MB limit." }, 413, origin);
       try {
         const account = await currentAccount(req, env);
+        if (!account) return json({ error: "Sign in to save and publish your portfolio." }, 401, origin);
         const existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
           .first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
         if (existing) {
