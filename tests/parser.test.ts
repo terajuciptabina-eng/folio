@@ -19,6 +19,24 @@ describe("parseCV multi-format regression", () => {
     expect(result.headline).toBe("Quantity Surveyor");
   });
 
+  it("recognizes Current position when it follows an employer on the same line", () => {
+    const cv = [
+      "Professional Experience",
+      "BAYAM GROUP Current position",
+      "Senior Business Development Manager",
+      "Develop and maintain business relationships within the construction sector.",
+      "TERAJU CIPTABINA RESOURCES 2018 – Present",
+      "Founder / Managing Director",
+      "Founded and lead a construction resources business focused on construction services."
+    ].join("\n");
+    const result = parseCV(cv, "Mohd Asyraf Reeza Bin Mohd Rasli");
+    expect(result.experience).toHaveLength(2);
+    expect(result.experience[0].company).toBe("BAYAM GROUP");
+    expect(result.experience[0].role).toBe("Senior Business Development Manager");
+    expect(result.experience[0].dates).toBe("Current position");
+    expect(result.experience[1].company).toBe("TERAJU CIPTABINA RESOURCES");
+  });
+
   it("recognizes Malay headings and sections in a non-standard order", () => {
     const cv = [
       "NUR SYUHADA",
