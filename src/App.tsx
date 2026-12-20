@@ -129,8 +129,8 @@ export default function App() {
   }
   function download() {
     if(!portfolio)return;
-    const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${name} — Portfolio</title><style>body{font:16px/1.7 Inter,Arial,sans-serif;max-width:900px;margin:8vh auto;padding:24px;color:#172638}h1{font-size:clamp(42px,8vw,76px);line-height:1.05}small{color:#638078}section{padding:28px 0;border-top:1px solid #ddd}a{color:#087f79}</style></head><body><small>PROFESSIONAL PORTFOLIO</small><h1>${escapeHtml(name)}</h1><h2>${escapeHtml(headline)}</h2><p>${escapeHtml(summary)}</p><section><h2>Experience</h2>${portfolio.experience.map(x=>'<h3>'+escapeHtml(x.role||x.company)+'</h3><p>'+escapeHtml(x.company+' · '+x.dates)+'</p><p>'+escapeHtml(x.description)+'</p>').join("")}</section><section><h2>Expertise</h2><p>${portfolio.skills.map(escapeHtml).join(" · ")}</p></section><section><h2>Projects</h2>${portfolio.projects.map(x=>'<h3>'+escapeHtml(x.name)+'</h3>').join("")}</section><section><h2>Education</h2><p>${portfolio.education.map(escapeHtml).join("<br>")}</p></section><section><h2>Contact</h2><p>${escapeHtml(portfolio.email)} · ${escapeHtml(portfolio.phone)}</p></section></body></html>`;
-    const blob=new Blob([html],{type:"text/html"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(portfolio.slug||"portfolio")+".html";a.click();URL.revokeObjectURL(url);
+    setMessage("Choose Save as PDF in your browser's print dialog.");
+    window.setTimeout(()=>window.print(),80);
   }
   const escapeHtml=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
   if(publicRoute) return <main className="public-shell">
@@ -151,7 +151,40 @@ export default function App() {
     </section>
     {portfolio&&<section className="workspace">
       <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>setEditing(!editing)}>{editing?"Close editor":"Edit details"}</button></div>
-      {editing&&<div className="editor"><label>Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your full name"/></label><label>Professional headline<input value={headline} onChange={e=>setHeadline(e.target.value)}/></label><label>Introduction<textarea value={summary} onChange={e=>setSummary(e.target.value)}/></label><div className="template-picker"><strong>Choose a design (optional)</strong>{templates.map(t=><button key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div></div>}
+      {editing&&<div className="editor">
+        <div className="editor-section-title">PROFILE</div>
+        <label>Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your full name"/></label>
+        <label>Professional headline<input value={headline} onChange={e=>setHeadline(e.target.value)} placeholder="Your role or professional title"/></label>
+        <label>Introduction<textarea value={summary} onChange={e=>setSummary(e.target.value)} rows={4}/></label>
+        <div className="editor-grid">
+          <label>Email<input type="email" value={portfolio.email} onChange={e=>setPortfolio({...portfolio,email:e.target.value})}/></label>
+          <label>Phone<input value={portfolio.phone} onChange={e=>setPortfolio({...portfolio,phone:e.target.value})}/></label>
+          <label>Location<input value={portfolio.location} onChange={e=>setPortfolio({...portfolio,location:e.target.value})}/></label>
+          <label>Website<input value={portfolio.website} onChange={e=>setPortfolio({...portfolio,website:e.target.value})}/></label>
+          <label>LinkedIn<input value={portfolio.linkedin} onChange={e=>setPortfolio({...portfolio,linkedin:e.target.value})}/></label>
+        </div>
+        <div className="editor-section-title">EXPERIENCE</div>
+        {portfolio.experience.map((item,i)=><div className="editor-repeat" key={i}>
+          <label>Job title<input value={item.role} onChange={e=>setPortfolio({...portfolio,experience:portfolio.experience.map((x,j)=>j===i?{...x,role:e.target.value}:x)})}/></label>
+          <label>Company<input value={item.company} onChange={e=>setPortfolio({...portfolio,experience:portfolio.experience.map((x,j)=>j===i?{...x,company:e.target.value}:x)})}/></label>
+          <label>Dates<input value={item.dates} onChange={e=>setPortfolio({...portfolio,experience:portfolio.experience.map((x,j)=>j===i?{...x,dates:e.target.value}:x)})}/></label>
+          <label>Responsibilities / achievements<textarea value={item.description} rows={3} onChange={e=>setPortfolio({...portfolio,experience:portfolio.experience.map((x,j)=>j===i?{...x,description:e.target.value}:x)})}/></label>
+          <button type="button" className="remove-row" onClick={()=>setPortfolio({...portfolio,experience:portfolio.experience.filter((_,j)=>j!==i)})}>Remove experience</button>
+        </div>)}
+        <button type="button" className="add-row" onClick={()=>setPortfolio({...portfolio,experience:[...portfolio.experience,{role:"",company:"",dates:"",description:""}]})}>+ Add experience</button>
+        <div className="editor-section-title">EXPERTISE & SKILLS</div>
+        <label>Skills (separate each skill with a comma)<textarea rows={3} value={portfolio.skills.join(", ")} onChange={e=>setPortfolio({...portfolio,skills:e.target.value.split(",").map(x=>x.trim()).filter(Boolean)})}/></label>
+        <div className="editor-section-title">PROJECTS</div>
+        {portfolio.projects.map((item,i)=><div className="editor-repeat" key={i}>
+          <label>Project name<input value={item.name} onChange={e=>setPortfolio({...portfolio,projects:portfolio.projects.map((x,j)=>j===i?{...x,name:e.target.value}:x)})}/></label>
+          <label>Description<textarea rows={2} value={item.description} onChange={e=>setPortfolio({...portfolio,projects:portfolio.projects.map((x,j)=>j===i?{...x,description:e.target.value}:x)})}/></label>
+          <button type="button" className="remove-row" onClick={()=>setPortfolio({...portfolio,projects:portfolio.projects.filter((_,j)=>j!==i)})}>Remove project</button>
+        </div>)}
+        <button type="button" className="add-row" onClick={()=>setPortfolio({...portfolio,projects:[...portfolio.projects,{name:"",description:""}]})}>+ Add project</button>
+        <div className="editor-section-title">EDUCATION & CREDENTIALS</div>
+        <label>One qualification per line<textarea rows={4} value={portfolio.education.join("\n")} onChange={e=>setPortfolio({...portfolio,education:e.target.value.split("\n").map(x=>x.trim()).filter(Boolean)})}/></label>
+        <div className="template-picker"><strong>Choose a portfolio design</strong>{templates.map(t=><button type="button" key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div>
+      </div>}
       <PortfolioPreview data={{...portfolio,name,headline,summary,photoUrl,template}}/>
       <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" onClick={download}><Download size={17}/> Export HTML</button></div>
       {(published||message!=="Your portfolio has been generated.")&&<div className="published" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<small><a href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))}>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</a></small>}</span></div>}
