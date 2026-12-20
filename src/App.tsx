@@ -29,19 +29,19 @@ async function buildSocialPreview(name:string,headline:string,summary:string,pho
     ctx.strokeStyle="rgba(198,243,107,.7)"; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(photoX,photoY,photoW,photoH,18); ctx.stroke();
   } else {
     ctx.fillStyle="#263d30"; ctx.beginPath(); ctx.roundRect(photoX,photoY,photoW,photoH,18); ctx.fill();
-    ctx.fillStyle="#c6f36b"; ctx.font="700 100px Arial"; ctx.textAlign="center"; ctx.fillText(name.split(/\\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),photoX+photoW/2,photoY+230); ctx.textAlign="left";
+    ctx.fillStyle="#c6f36b"; ctx.font="700 100px Arial"; ctx.textAlign="center"; ctx.fillText(name.split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),photoX+photoW/2,photoY+230); ctx.textAlign="left";
   }
   ctx.fillStyle="#c6f36b"; ctx.font="600 17px Arial"; ctx.fillText("A PROFESSIONAL PROFILE",76,190);
   ctx.fillStyle="#f4f5ef"; ctx.font="700 54px Arial";
-  const words=name.trim().split(/\\s+/); let line="",y=270;
+  const words=name.trim().split(/\s+/); let line="",y=270;
   for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>650&&line){ctx.fillText(line,76,y);line=word;y+=65;}else line=test;}
   if(line)ctx.fillText(line,76,y);
   ctx.fillStyle="#c6f36b"; ctx.font="600 25px Arial";
   const role=(headline||"Professional Portfolio").trim(); let roleLine="",ry=y+58;
-  for(const word of role.split(/\\s+/)){const test=roleLine?roleLine+" "+word:word;if(ctx.measureText(test).width>650&&roleLine){ctx.fillText(roleLine,76,ry);roleLine=word;ry+=34;}else roleLine=test;}
+  for(const word of role.split(/\s+/)){const test=roleLine?roleLine+" "+word:word;if(ctx.measureText(test).width>650&&roleLine){ctx.fillText(roleLine,76,ry);roleLine=word;ry+=34;}else roleLine=test;}
   if(roleLine)ctx.fillText(roleLine,76,ry);
   ctx.fillStyle="#c4cec5"; ctx.font="20px Arial";
-  const wordsSummary=(summary||"Explore experience, expertise and selected work.").trim().split(/\\s+/).slice(0,27); let sline="",sy=ry+54;
+  const wordsSummary=(summary||"Explore experience, expertise and selected work.").trim().split(/\s+/).slice(0,27); let sline="",sy=ry+54;
   for(const word of wordsSummary){const test=sline?sline+" "+word:word;if(ctx.measureText(test).width>650&&sline){ctx.fillText(sline,76,sy);sline=word;sy+=31;}else sline=test;}
   if(sline)ctx.fillText(sline,76,sy);
   ctx.fillStyle="#aab7ad"; ctx.font="16px Arial"; ctx.fillText("folio.hellogomogie.com",76,566);
