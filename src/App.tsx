@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, Download, Globe2, LoaderCircle, Sparkles, UploadCloud } from "lucide-react";
 import { extractCVName, extractCVPhoto, parseCV, readCV } from "./parser";
 import type { Portfolio } from "./types";
+import { createPortfolioPdf } from "./pdf-export";
 
 const templates: {id: Portfolio["template"];name:string;desc:string}[] = [
   {id:"executive",name:"Executive",desc:"Confident, editorial and leadership-focused"},
@@ -291,118 +292,29 @@ export default function App() {
     } finally{setBillingBusy(false);}
   }
   async function download() {
-    if(!portfolio)return;
+    if(!currentPortfolio)return;
     if(!premium){setSubscriptionIntent("pdf");setShowPremium(true);return;}
     if(!published){setMessage("Publish your Digital CV first, then save the published version as PDF.");return;}
-    const slug=portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
-    const target=document.querySelector(".workspace .live-preview") as HTMLElement|null;
-    if(!target){setMessage("The Digital CV preview is not ready for PDF export. Please try again.");return;}
-
     setBusy(true);setMessage("Creating your A4 Digital CV PDF…");
-    let exportHost:HTMLDivElement|undefined;
-    let objectUrl:string|undefined;
     try{
-      const win=window as Window&{html2pdf?:()=>any};
-      if(!win.html2pdf){
-        await new Promise<void>((resolve,reject)=>{
-          const script=document.createElement("script");
-          script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
-          script.async=true;script.onload=()=>resolve();script.onerror=()=>reject(new Error("Unable to load the PDF export engine. Check your internet connection and try again."));
-          document.head.appendChild(script);
-        });
-      }
-      if(!win.html2pdf)throw new Error("The PDF export engine did not initialise.");
-      await document.fonts.ready;
-      exportHost=document.createElement("div");
-      exportHost.style.cssText="position:absolute;left:0;top:0;width:794px;z-index:-1;background:#fff;pointer-events:none;";
-      const clone=target.cloneNode(true) as HTMLElement;
-      clone.style.cssText+=";width:794px;max-width:794px;min-width:794px;margin:0;border-radius:0;box-shadow:none;";
-      exportHost.appendChild(clone);document.body.appendChild(exportHost);
-      await Promise.all(Array.from(clone.querySelectorAll("img")).map(img=>img.decode().catch(()=>undefined)));
-      // Use html2canvas's standards-based renderer instead of SVG foreignObject.
-      // Safari/iOS is unreliable when foreignObject contains template-specific CSS.
-      // Creative's root radial gradient is rasterised at the export dimensions so
-      // the visual treatment is retained without passing a CSS radial gradient to
-      // html2canvas's CSS image parser.
-      if(clone.classList.contains("template-creative")){
-        const backgroundCanvas=document.createElement("canvas");
-        backgroundCanvas.width=794;
-        backgroundCanvas.height=Math.max(clone.scrollHeight,clone.offsetHeight,1123);
-        const context=backgroundCanvas.getContext("2d");
-        if(!context)throw new Error("Unable to prepare the Creative template background.");
-        context.fillStyle="#211329";
-        context.fillRect(0,0,backgroundCanvas.width,backgroundCanvas.height);
-        const centerX=backgroundCanvas.width*.85;
-        const centerY=backgroundCanvas.width*.1;
-        const gradient=context.createRadialGradient(centerX,centerY,0,centerX,centerY,backgroundCanvas.width*.3);
-        gradient.addColorStop(0,"rgba(255,150,126,0.11)");
-        gradient.addColorStop(1,"rgba(255,150,126,0)");
-        context.fillStyle=gradient;
-        context.fillRect(0,0,backgroundCanvas.width,backgroundCanvas.height);
-        clone.style.backgroundColor="#211329";
-        clone.style.backgroundImage="url("+backgroundCanvas.toDataURL("image/png")+")";
-        clone.style.backgroundSize="100% 100%";
-        clone.style.backgroundRepeat="no-repeat";
-      }
-      // Preserve the original two-column card design, but group each grid row as
-      // one indivisible PDF unit. html2pdf does not reliably keep CSS Grid items intact.
-      const wrapGridRows=(selector:string)=>{
-        clone.querySelectorAll(selector).forEach(grid=>{
-          const children=Array.from(grid.children);
-          if(children.length<2)return;
-          const fragment=document.createDocumentFragment();
-          for(let i=0;i<children.length;i+=2){
-            const row=document.createElement("div");
-            row.className="pdf-grid-row";
-            row.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;break-inside:avoid;page-break-inside:avoid;";
-            row.appendChild(children[i] as Node);
-            if(children[i+1])row.appendChild(children[i+1] as Node);
-            fragment.appendChild(row);
-          }
-          grid.replaceChildren(fragment);
-        });
-      };
-      wrapGridRows(".live-edu-grid");
-      wrapGridRows(".live-work-grid");
-      const pageHeightPx=794*297/210;
-      const cloneTop=clone.getBoundingClientRect().top;
-      clone.querySelectorAll(".pdf-grid-row").forEach(row=>{
-        const rect=row.getBoundingClientRect();
-        const top=rect.top-cloneTop;
-        const bottom=top+rect.height;
-        const nextPage=(Math.floor(top/pageHeightPx)+1)*pageHeightPx;
-        if(bottom>nextPage && rect.height<pageHeightPx){
-          (row as HTMLElement).style.breakBefore="page";
-          (row as HTMLElement).style.pageBreakBefore="always";
-        }
-      });
-      const computedBg=getComputedStyle(clone).backgroundColor;
-      clone.style.minHeight=(Math.ceil(clone.scrollHeight/pageHeightPx)*pageHeightPx)+"px";
-      clone.style.backgroundColor=computedBg;
-      exportHost.style.backgroundColor=computedBg;
+      const slug=currentPortfolio.slug||currentPortfolio.name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
       const filename=(slug||"folio-digital-cv")+".pdf";
-      const blob:Blob=await win.html2pdf().set({
-        margin:0,filename,
-        image:{type:"jpeg",quality:0.98},
-        html2canvas:{scale:(/iPad|iPhone|iPod/.test(navigator.userAgent)?1:1.4),useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
-        jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
-        pagebreak:{mode:["css","legacy"],avoid:[".pdf-grid-row",".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
-      }).from(clone).outputPdf("blob");
+      const blob=await createPortfolioPdf(currentPortfolio);
+      if(!(blob instanceof Blob)||blob.type!=="application/pdf"||blob.size<500)throw new Error("The PDF document could not be generated. Please try again.");
       const pdfFile=new File([blob],filename,{type:"application/pdf"});
       if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[pdfFile]})){
         setPendingPdfFile(pdfFile);
-        setMessage("PDF ready. Tap Save PDF to Files to open the iPhone save sheet.");
+        setMessage("PDF ready. Tap Save PDF to Files to save or share it.");
       }else{
-        objectUrl=URL.createObjectURL(blob);
-        const link=document.createElement("a");link.href=objectUrl;link.download=filename;link.style.display="none";
+        const url=URL.createObjectURL(blob);
+        const link=document.createElement("a");link.href=url;link.download=filename;link.style.display="none";
         document.body.appendChild(link);link.click();link.remove();
-        window.setTimeout(()=>URL.revokeObjectURL(objectUrl!),60000);
-        setMessage("Your A4 Digital CV PDF has been generated. Check Downloads.");
+        window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+        setMessage("PDF generated. Check your Downloads.");
       }
     }catch(err){
-      if(objectUrl)URL.revokeObjectURL(objectUrl);
       setMessage(err instanceof Error?err.message:"Unable to generate the PDF. Please try again.");
-    }finally{exportHost?.remove();setBusy(false);}
+    }finally{setBusy(false);}
   }
   async function saveGeneratedPdf() {
     if(!pendingPdfFile)return;
