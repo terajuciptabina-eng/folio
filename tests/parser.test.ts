@@ -19,6 +19,24 @@ describe("parseCV multi-format regression", () => {
     expect(result.headline).toBe("Quantity Surveyor");
   });
 
+  it("keeps the next role and employer out of the previous job description", () => {
+    const cv = [
+      "Work Experience",
+      "Assistant Quantity Surveyor",
+      "Teraju CiptaBina Resources | Aug 2019 - Feb 2020",
+      "Progress claims, site valuation and variation orders.",
+      "Quantity Surveyor (Personel Mystep J41)",
+      "Kementerian Pendidikan Malaysia | Feb 2020 - Present",
+      "Contract management, tender documentation and final account."
+    ].join("\n");
+    const result = parseCV(cv, "Nur Atikah BT Rakman");
+    expect(result.experience).toHaveLength(2);
+    expect(result.experience[0].role).toBe("Assistant Quantity Surveyor");
+    expect(result.experience[0].company).toBe("Teraju CiptaBina Resources");
+    expect(result.experience[0].description).not.toContain("Personel Mystep");
+    expect(result.experience[1].role).toBe("Quantity Surveyor (Personel Mystep J41)");
+  });
+
   it("recognizes Current position when it follows an employer on the same line", () => {
     const cv = [
       "Professional Experience",
