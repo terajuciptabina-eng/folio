@@ -239,6 +239,33 @@ function md5Hex(input: string) {
   }
   return [a0,b0,c0,d0].map(n=>[0,8,16,24].map(s=>((n>>>s)&255).toString(16).padStart(2,"0")).join("")).join("");
 }
+async function verifyToyyibPayPayment(env: Env, gateway: Awaited<ReturnType<typeof toyyibPayConfig>>, billCode: string, orderId: string) {
+  const verifyForm = new URLSearchParams({ userSecretKey: gateway.secretKey, billCode, billpaymentStatus: "1" });
+  const response = await fetch(gateway.baseUrl + "/index.php/api/getBillTransactions", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: verifyForm
+  });
+  if (!response.ok) throw new Error("ToyyibPay verification is temporarily unavailable.");
+  const raw = await response.text();
+  let transactions: Array<{ billpaymentStatus?: string; billpaymentAmount?: string; billExternalReferenceNo?: string }> = [];
+  try { transactions = JSON.parse(raw); } catch { throw new Error("ToyyibPay returned an unreadable transaction response."); }
+  return Array.isArray(transactions) && transactions.some(t =>
+    t.billpaymentStatus === "1" &&
+    Number(t.billpaymentAmount) === 9.9 &&
+    t.billExternalReferenceNo === orderId
+  );
+}
+async function activateVerifiedPayment(env: Env, paymentId: string, refno: string) {
+  // D1 batch is atomic: payment settlement, subscription activation and the
+  // one-time activation marker either all commit or all roll back.
+  await env.DB.batch([
+    env.DB.prepare("UPDATE payments SET status='paid',transaction_ref=?,paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('pending','failed')")
+      .bind(refno, paymentId),
+    env.DB.prepare("INSERT INTO subscriptions (account_id,status,starts_at,expires_at,updated_at) SELECT account_id,'active',CURRENT_TIMESTAMP,datetime('now','+30 days'),CURRENT_TIMESTAMP FROM payments WHERE id=? AND status='paid' AND subscription_activated_at IS NULL ON CONFLICT(account_id) DO UPDATE SET status='active',starts_at=CASE WHEN subscriptions.expires_at>CURRENT_TIMESTAMP THEN subscriptions.starts_at ELSE CURRENT_TIMESTAMP END,expires_at=datetime(CASE WHEN subscriptions.expires_at>CURRENT_TIMESTAMP THEN subscriptions.expires_at ELSE CURRENT_TIMESTAMP END,'+30 days'),updated_at=CURRENT_TIMESTAMP")
+      .bind(paymentId),
+    env.DB.prepare("UPDATE payments SET subscription_activated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='paid' AND subscription_activated_at IS NULL")
+      .bind(paymentId)
+  ]);
+}
 function callbackHash(secret: string, status: string, orderId: string, refno: string) {
   return md5Hex(secret + status + orderId + refno + "ok");
 }
@@ -519,7 +546,7 @@ export default {
           billPriceSetting: "1",
           billPayorInfo: "1",
           billAmount: "990",
-          billReturnUrl: env.PUBLIC_BASE_URL + "/?payment=return",
+          billReturnUrl: env.PUBLIC_BASE_URL + "/api/billing/return",
           billCallbackUrl: env.PUBLIC_BASE_URL + "/api/billing/callback",
           billExternalReferenceNo: orderId,
           billTo: account.full_name,
@@ -563,39 +590,73 @@ export default {
       const refno = String(form.get("refno") || ""), billCode = String(form.get("billcode") || "");
       const receivedHash = String(form.get("hash") || "");
       if (!/^[123]$/.test(status) || !orderId || !refno || !billCode) return new Response("Invalid callback", { status: 400 });
-      const expected = await callbackHash(gateway.secretKey, status, orderId, refno);
+      const expected = callbackHash(gateway.secretKey, status, orderId, refno);
       if (receivedHash.length !== expected.length) return new Response("Invalid signature", { status: 403 });
       const signatureA = encoder.encode(receivedHash), signatureB = encoder.encode(expected);
       let signatureDiff = 0; for (let i=0;i<signatureA.length;i++) signatureDiff |= signatureA[i] ^ signatureB[i];
       if (signatureDiff !== 0) return new Response("Invalid signature", { status: 403 });
       const payment = await env.DB.prepare("SELECT id,account_id,amount_sen,status,bill_code FROM payments WHERE order_id=?")
         .bind(orderId).first<{id:string;account_id:string;amount_sen:number;status:string;bill_code:string|null}>();
-      if (!payment || payment.bill_code !== billCode) return new Response("Payment reference not found", { status: 404 });
+      if (!payment || payment.bill_code !== billCode || payment.amount_sen !== 990) return new Response("Payment reference not found", { status: 404 });
       if (status === "3") {
         await env.DB.prepare("UPDATE payments SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(payment.id).run();
         return new Response("OK", { status: 200 });
       }
-      if (status !== "1" || payment.status === "paid") return new Response("OK", { status: 200 });
-      const base = gateway.baseUrl;
-      const verifyForm = new URLSearchParams({ userSecretKey: gateway.secretKey, billCode });
-      const verifyResponse = await fetch(base + "/index.php/api/getBillTransactions", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: verifyForm });
-      if (!verifyResponse.ok) return new Response("Verification unavailable", { status: 502 });
-      const transactions = await verifyResponse.json() as Array<{billpaymentStatus?:string;billpaymentAmount?:string;billpaymentInvoiceNo?:string;billExternalReferenceNo?:string}>;
-      const verified = Array.isArray(transactions) && transactions.some(t =>
-        t.billpaymentStatus === "1" && Number(t.billpaymentAmount).toFixed(2) === "9.90" &&
-        t.billExternalReferenceNo === orderId && t.billpaymentInvoiceNo === refno
-      );
-      if (!verified) return new Response("Payment not verified", { status: 403 });
-      const changed = await env.DB.prepare("UPDATE payments SET status='paid',transaction_ref=?,paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
-        .bind(refno, payment.id).run();
-      if ((changed.meta?.changes || 0) > 0) {
-        await env.DB.prepare("INSERT INTO subscriptions (account_id,status,starts_at,expires_at,updated_at) VALUES (?,'active',CURRENT_TIMESTAMP,datetime('now','+30 days'),CURRENT_TIMESTAMP) ON CONFLICT(account_id) DO UPDATE SET status='active',starts_at=CASE WHEN subscriptions.expires_at>CURRENT_TIMESTAMP THEN subscriptions.starts_at ELSE CURRENT_TIMESTAMP END,expires_at=datetime(CASE WHEN subscriptions.expires_at>CURRENT_TIMESTAMP THEN subscriptions.expires_at ELSE CURRENT_TIMESTAMP END,'+30 days'),updated_at=CURRENT_TIMESTAMP")
-          .bind(payment.account_id).run();
+      if (status !== "1") return new Response("OK", { status: 200 });
+      try {
+        const verified = await verifyToyyibPayPayment(env, gateway, billCode, orderId);
+        if (!verified) return new Response("Payment not verified", { status: 403 });
+        await activateVerifiedPayment(env, payment.id, refno);
+        return new Response("OK", { status: 200 });
+      } catch (error) {
+        console.error("Folio ToyyibPay activation failed", { orderId, reason: error instanceof Error ? error.message : "UNKNOWN" });
+        return new Response("Payment activation will be retried", { status: 503 });
       }
-      return new Response("OK", { status: 200 });
     }
     if (path === "/api/billing/return" && req.method === "GET") {
-      return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=return", 302);
+      const orderId = String(url.searchParams.get("order_id") || "");
+      const billCode = String(url.searchParams.get("billcode") || "");
+      const statusId = String(url.searchParams.get("status_id") || "");
+      if (!orderId || !billCode || statusId !== "1") {
+        return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=" + (statusId === "3" ? "failed" : "pending"), 302);
+      }
+      try {
+        const payment = await env.DB.prepare("SELECT id,amount_sen,status,bill_code FROM payments WHERE order_id=?")
+          .bind(orderId).first<{id:string;amount_sen:number;status:string;bill_code:string|null}>();
+        if (!payment || payment.bill_code !== billCode || payment.amount_sen !== 990) {
+          return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+        }
+        const gateway = await toyyibPayConfig(env);
+        if (!gateway.secretKey) return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+        const verified = await verifyToyyibPayPayment(env, gateway, billCode, orderId);
+        if (!verified) return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+        await activateVerifiedPayment(env, payment.id, "return-url-verified");
+        return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=success", 302);
+      } catch (error) {
+        console.error("Folio ToyyibPay return verification failed", { orderId, reason: error instanceof Error ? error.message : "UNKNOWN" });
+        return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+      }
+    }
+    if (path === "/api/billing/reconcile" && req.method === "GET") {
+      const account = await currentAccount(req, env);
+      if (!account) return json({ premium: false, status: "sign-in-required" }, 401, origin);
+      const payment = await env.DB.prepare("SELECT id,order_id,bill_code,amount_sen FROM payments WHERE account_id=? AND status IN ('pending','paid') AND subscription_activated_at IS NULL ORDER BY created_at DESC LIMIT 1")
+        .bind(account.id).first<{id:string;order_id:string;bill_code:string|null;amount_sen:number}>();
+      if (!payment || !payment.bill_code || payment.amount_sen !== 990) {
+        const sub = await env.DB.prepare("SELECT status,expires_at FROM subscriptions WHERE account_id=?").bind(account.id).first<{status:string;expires_at:string|null}>();
+        return json({ premium: Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now()), status: "no-unsettled-payment" }, 200, origin);
+      }
+      try {
+        const gateway = await toyyibPayConfig(env);
+        if (!gateway.secretKey) return json({ premium: false, status: "verification-unavailable" }, 503, origin);
+        const verified = await verifyToyyibPayPayment(env, gateway, payment.bill_code, payment.order_id);
+        if (verified) await activateVerifiedPayment(env, payment.id, "return-url-reconciled");
+        const sub = await env.DB.prepare("SELECT status,expires_at FROM subscriptions WHERE account_id=?").bind(account.id).first<{status:string;expires_at:string|null}>();
+        const premium = Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now());
+        return json({ premium, status: verified ? "paid" : "pending" }, 200, origin);
+      } catch {
+        return json({ premium: false, status: "verification-unavailable" }, 503, origin);
+      }
     }
     if (path === "/api/portfolio/claim" && req.method === "POST") {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
