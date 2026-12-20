@@ -165,7 +165,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   const educationLines = (sections.education || []).filter(x => !/^(credentials recorded|credentials|software|industry engagement):/i.test(x)).map(stripBullet).filter(x => x.length > 4);
   const educationGroups: string[] = [];
   for (const line of educationLines) {
-    if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah)\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
+    if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah|certificate|sijil|diploma|bachelor|master|phd|spm|pmr|upsr|stpm)\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
     else educationGroups[educationGroups.length - 1] += " • " + line;
   }
   const education = educationGroups.slice(0, 8);
@@ -173,7 +173,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   const projects = (sections.projects || []).map(stripBullet).filter(x => x.length > 5).slice(0, 12).map(name => ({ name, description: "" }));
   const credentials = [...(sections.certifications || []), ...(sections.education || []).filter(x => /^(credentials recorded|credentials):/i.test(x))].map(stripBullet).filter(x => x.length > 4);
   const languageSkills = (sections.languages || []).map(stripBullet).filter(x => x.length > 1);
-  const enrichedSkills = [...new Set([...skills, ...credentials.map(x => "Certification: " + x), ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
+  const enrichedSkills = [...new Set([...skills, ...credentials.map(x => "Certification: " + x.replace(/^credentials recorded in original CV:\\s*/i, "")), ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
 
   const upper = text.toLowerCase();
   const template: Portfolio["template"] =
