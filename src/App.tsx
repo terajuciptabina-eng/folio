@@ -170,14 +170,14 @@ export default function App() {
   },[account]);
   useEffect(()=>{if(!account||accountLoading)return;const slug=localStorage.getItem("folio_pending_claim");if(!slug)return;const token=localStorage.getItem("folio_claim_"+slug);if(!token){setMessage("Please open the original temporary portfolio link on this device to save it to your account.");return;}let active=true;fetch("/api/portfolio/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug,claimToken:token})}).then(async r=>{const data:any=await r.json();if(!r.ok)throw new Error(data.error||"Unable to save this portfolio.");return data;}).then(()=>{if(!active)return;localStorage.removeItem("folio_claim_"+slug);localStorage.removeItem("folio_pending_claim");setMessage("Your Digital CV has been saved to My Portfolios. Its original link is unchanged.");fetch("/api/portfolios").then(r=>r.json()).then((d:any)=>setMyPortfolios(Array.isArray(d.portfolios)?d.portfolios:[]));history.replaceState(null,"",location.pathname);}).catch(e=>{if(active)setMessage(e instanceof Error?e.message:"Unable to save this portfolio.");});return()=>{active=false;};},[account,accountLoading]);
   function openSavedPortfolio(item:{slug:string;name:string;updatedAt:string;content:Portfolio}){
-    const p=item.content;setPortfolio(p);setTemplate(p.template||"executive");setName(p.name||item.name);setHeadline(p.headline||"");setSummary(p.summary||"");setPhotoUrl(p.photoUrl||"");setPublished(true);setEditing(true);setFileName("Saved portfolio");setMessage("Your saved Digital CV is open for editing.");window.scrollTo({top:0,behavior:"smooth"});
+    const p=item.content;setPendingPdfFile(null);setPortfolio(p);setTemplate(p.template||"executive");setName(p.name||item.name);setHeadline(p.headline||"");setSummary(p.summary||"");setPhotoUrl(p.photoUrl||"");setPublished(true);setEditing(true);setFileName("Saved portfolio");setMessage("Your saved Digital CV is open for editing.");window.scrollTo({top:0,behavior:"smooth"});
   }
 
   useEffect(()=>{ if(!publicRoute)return; let active=true; fetch("/api/portfolio/"+encodeURIComponent(publicSlug)).then(async r=>r.ok?await r.json():null).then((row: unknown)=>{if(!active)return;const record=row as {content?: unknown}|null;if(record?.content){const p=record.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPhotoUrl(p.photoUrl||"");setPublished(true);}else setPublicNotFound(true);}).catch(()=>{if(active)setPublicNotFound(true);}).finally(()=>{if(active)setPublicLoading(false);});return()=>{active=false;}; },[]);
 
   async function handleFile(file?:File) {
     if(!file)return;
-    setBusy(true);setAutoPublishAfterUpload(false);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
+    setBusy(true);setPendingPdfFile(null);setAutoPublishAfterUpload(false);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
       const text=await readCV(file);
       const [extractedPhoto, detectedName]=await Promise.all([extractCVPhoto(file),extractCVName(file,text)]);
@@ -451,7 +451,7 @@ export default function App() {
       <section className="template-picker" aria-labelledby="template-picker-title">
         <div className="template-picker-head"><div><span className="eyebrow">YOUR DESIGN</span><h3 id="template-picker-title">Choose your portfolio template</h3><p>Your CV content stays the same. Only the visual design changes. Folio will publish automatically after a short preview window.</p></div><span className="template-current">Selected: {selected.name}</span></div>
         <div className="template-options">
-          {templates.map(option=><button type="button" key={option.id} className={"template-option "+(template===option.id?"is-selected":"")} aria-pressed={template===option.id} onClick={()=>setTemplate(option.id)}>
+          {templates.map(option=><button type="button" key={option.id} className={"template-option "+(template===option.id?"is-selected":"")} aria-pressed={template===option.id} onClick={()=>{setPendingPdfFile(null);setTemplate(option.id);}}>
             <span className={"template-swatch swatch-"+option.id} aria-hidden="true"><i/><i/><i/></span>
             <span className="template-option-copy"><strong>{option.name}</strong><small>{option.desc}</small></span>
             <span className="template-option-check">{template===option.id?"Selected":"Preview"}</span>
