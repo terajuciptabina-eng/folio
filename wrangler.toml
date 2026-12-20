@@ -1,0 +1,25 @@
+name = "folio-api"
+main = "workers/api/src/index.ts"
+compatibility_date = "2026-12-20"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "folio-db"
+database_id = "d14c8fe6-d5a1-44e7-aba6-1820f5ab215e"
+migrations_dir = "workers/api/sql"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "folio-uploads"
+
+[vars]
+PUBLIC_BASE_URL = "https://folio.hellogomogie.com"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
+
+[[routes]]
+pattern = "folio.hellogomogie.com"
+custom_domain = true
