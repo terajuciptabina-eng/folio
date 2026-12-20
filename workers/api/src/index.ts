@@ -460,7 +460,7 @@ export default {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       const account = await currentAccount(req, env);
       if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
-      let gateway: ReturnType<typeof toyyibPayConfig>;
+      let gateway: Awaited<ReturnType<typeof toyyibPayConfig>>;
       try { gateway = await toyyibPayConfig(env); } catch { return json({ error: "ToyyibPay mode configuration is invalid." }, 503, origin); }
       if (!gateway.secretKey || !gateway.categoryCode) return json({ error: "ToyyibPay is not configured for the selected mode. Add the matching server-side Worker secrets." }, 503, origin);
       const orderId = "FOLIO-" + crypto.randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase();
@@ -497,7 +497,7 @@ export default {
       }
     }
     if (path === "/api/billing/callback" && req.method === "POST") {
-      let gateway: ReturnType<typeof toyyibPayConfig>;
+      let gateway: Awaited<ReturnType<typeof toyyibPayConfig>>;
       try { gateway = await toyyibPayConfig(env); } catch { return new Response("Gateway configuration invalid", { status: 503 }); }
       if (!gateway.secretKey) return new Response("Gateway not configured", { status: 503 });
       const form = await req.formData();
