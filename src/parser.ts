@@ -111,7 +111,7 @@ export function parseCV(text: string): Portfolio {
   const nameCandidates = normalizedLines.filter(l => /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) && l.split(/\s+/).length >= 2 && l.length <= 70 && !isLikelyHeading(l));
   const joined = nameIndex >= 0 && /^[A-Z][A-Z .'-]{4,}$/.test(preceding) ? preceding + " " + normalizedLines[nameIndex] : "";
   const rawName = clean(joined || nameCandidates[0] || normalizedLines.find(l => l.length <= 55 && !isContact(l) && !isLikelyHeading(l)) || "Your Name");
-  const name = rawName.replace(/\b([A-Z])([A-Z]+)\b/g, word => word.charAt(0) + word.slice(1).toLowerCase()).replace(/\b(bin|binti)\b/gi, match => match.toUpperCase());
+  const name = rawName.replace(/\b([A-Z])([A-Z]+)\b/g, word => word.charAt(0) + word.slice(1).toLowerCase()).replace(/\b(bin|binti)\b/gi, match => match.charAt(0).toUpperCase() + match.slice(1).toLowerCase());
 
   const headline = lines.find(l => l !== name && l.length >= 8 && l.length <= 100 && !isContact(l) &&
     /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)) || "Professional Portfolio";
@@ -244,8 +244,17 @@ export async function readCV(file: File): Promise<string> {
           gutterStart = -1;
         }
       }
-      const splitPoints = gutters.map(g => (g.start + g.end) / 2)
-        .filter(x => items.filter(item => item.x + item.width / 2 < x).length >= 5 && items.filter(item => item.x + item.width / 2 >= x).length >= 5);
+      const splitPoints = gutters.map(g => (g.start + g.end) / 2).filter(x => {
+        const left = items.filter(item => item.x + item.width / 2 < x);
+        const right = items.filter(item => item.x + item.width / 2 >= x);
+        const leftSpan = left.length ? Math.max(...left.map(item => item.x + item.width)) - Math.min(...left.map(item => item.x)) : 0;
+        const rightSpan = right.length ? Math.max(...right.map(item => item.x + item.width)) - Math.min(...right.map(item => item.x)) : 0;
+        const leftRows = new Set(left.map(item => Math.round(item.y / bandHeight))).size;
+        const rightRows = new Set(right.map(item => Math.round(item.y / bandHeight))).size;
+        return left.length >= 5 && right.length >= 5 &&
+          leftSpan >= pageWidth * 0.12 && rightSpan >= pageWidth * 0.12 &&
+          leftRows >= 5 && rightRows >= 5;
+      });
       const columns: typeof items[] = [];
       if (splitPoints.length) {
         const bounds = [0, ...splitPoints.sort((a, b) => a - b), pageWidth + 1];
