@@ -123,8 +123,20 @@ export function parseCV(text: string): Portfolio {
   const rawName = clean(joined || nameCandidates[0] || normalizedLines.find(l => l.length <= 55 && !isContact(l) && !isLikelyHeading(l)) || "Your Name");
   const name = rawName.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (_match, separator, letter) => separator + letter.toUpperCase());
 
-  const headline = lines.find(l => l !== name && l.length >= 8 && l.length <= 100 && !isContact(l) &&
-    /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)) || "Professional Portfolio";
+  // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
+  const headlineCandidates = lines.filter(l =>
+    l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
+    !isBullet(l) && !isLikelyHeading(l) &&
+    !/[&,/\\-]$/.test(l) &&
+    !/^(skills|experience|education|summary|years of experience)\\b/i.test(l) &&
+    /\\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\\b/i.test(l)
+  );
+  const summarySource = (sections.summary || []).join(" ");
+  const headline = headlineCandidates[0] ||
+    (/customer service/i.test(summarySource) && /operations/i.test(summarySource) ? "Customer Service & Operations Professional" :
+     /quantity surveying/i.test(summarySource) ? "Quantity Surveying Professional" :
+     /construction/i.test(summarySource) ? "Construction Professional" :
+     "Professional Portfolio");
 
   const introBoundary = lines.findIndex(line => headingKind(line) === "experience" || headingKind(line) === "skills" || headingKind(line) === "education" || isDateLine(line));
   const introLines = introBoundary >= 0 ? lines.slice(0, introBoundary) : lines;
