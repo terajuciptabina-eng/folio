@@ -104,7 +104,7 @@ export async function extractCVPhoto(file: File): Promise<string> {
     for (let pageNo = 1; pageNo <= Math.min(pdf.numPages, 2); pageNo++) {
       const page = await pdf.getPage(pageNo);
       const ops = await page.getOperatorList();
-      const imageOps = new Set([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintJpegXObject, pdfjs.OPS.paintInlineImageXObject]);
+      const imageOps = new Set([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintInlineImageXObject]);
       for (let i = 0; i < ops.fnArray.length; i++) {
         if (!imageOps.has(ops.fnArray[i])) continue;
         const arg = ops.argsArray[i]?.[0];
