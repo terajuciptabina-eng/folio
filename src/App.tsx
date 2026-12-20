@@ -316,13 +316,49 @@ export default function App() {
       clone.style.cssText+=";width:794px;max-width:794px;min-width:794px;margin:0;border-radius:0;box-shadow:none;";
       exportHost.appendChild(clone);document.body.appendChild(exportHost);
       await Promise.all(Array.from(clone.querySelectorAll("img")).map(img=>img.decode().catch(()=>undefined)));
+      // Preserve the original two-column card design, but group each grid row as
+      // one indivisible PDF unit. html2pdf does not reliably keep CSS Grid items intact.
+      const wrapGridRows=(selector:string)=>{
+        clone.querySelectorAll(selector).forEach(grid=>{
+          const children=Array.from(grid.children);
+          if(children.length<2)return;
+          const fragment=document.createDocumentFragment();
+          for(let i=0;i<children.length;i+=2){
+            const row=document.createElement("div");
+            row.className="pdf-grid-row";
+            row.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;break-inside:avoid;page-break-inside:avoid;";
+            row.append(children[i]);
+            if(children[i+1])row.append(children[i+1]);
+            fragment.append(row);
+          }
+          grid.replaceChildren(fragment);
+        });
+      };
+      wrapGridRows(".live-edu-grid");
+      wrapGridRows(".live-work-grid");
+      const pageHeightPx=794*297/210;
+      const cloneTop=clone.getBoundingClientRect().top;
+      clone.querySelectorAll(".pdf-grid-row").forEach(row=>{
+        const rect=row.getBoundingClientRect();
+        const top=rect.top-cloneTop;
+        const bottom=top+rect.height;
+        const nextPage=(Math.floor(top/pageHeightPx)+1)*pageHeightPx;
+        if(bottom>nextPage && rect.height<pageHeightPx){
+          (row as HTMLElement).style.breakBefore="page";
+          (row as HTMLElement).style.pageBreakBefore="always";
+        }
+      });
+      const computedBg=getComputedStyle(clone).backgroundColor;
+      clone.style.minHeight=(Math.ceil(clone.scrollHeight/pageHeightPx)*pageHeightPx)+"px";
+      clone.style.backgroundColor=computedBg;
+      exportHost.style.backgroundColor=computedBg;
       const filename=(slug||"folio-digital-cv")+".pdf";
       const blob:Blob=await win.html2pdf().set({
         margin:0,filename,
         image:{type:"jpeg",quality:0.98},
-        html2canvas:{scale:1.6,useCORS:true,allowTaint:false,backgroundColor:null,windowWidth:794,scrollX:0,scrollY:0,logging:false},
+        html2canvas:{scale:1.6,useCORS:true,allowTaint:false,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
-        pagebreak:{mode:["css","legacy"],avoid:[".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
+        pagebreak:{mode:["css","legacy"],avoid:[".pdf-grid-row",".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
       }).from(clone).outputPdf("blob");
       const url=URL.createObjectURL(blob);
       const link=document.createElement("a");link.href=url;link.download=filename;link.style.display="none";
