@@ -11,7 +11,7 @@ function section(text: string, headings: string[]) {
   const out: string[] = [];
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i].trim();
-    if (/^(professional experience|career history|education|skills|core capabilities|selected project experience|projects|software|credentials|contact)/i.test(line)) break;
+    if (/^(professional experience|career history|experience|education|skills|core capabilities|selected project experience|projects|software|credentials|contact)/i.test(line)) break;
     if (line) out.push(line);
   }
   return out.join("\n");
@@ -50,26 +50,34 @@ export function parseCV(text: string): Portfolio {
     /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION)\b/i.test(l)
   );
   const headline = headlineLine || "Professional Portfolio";
-  const summary = section(text, ["Executive profile", "Professional summary", "Profile", "About me"]) ||
+  const summary = section(text, ["Summary", "Executive profile", "Professional summary", "Profile", "About me"]) ||
     lines.filter(l => l !== nameLine && l !== headline && !isContact(l) && l.length > 55).slice(0, 3).join(" ");
 
   const skillText = section(text, ["Core capabilities", "Skills", "Technical skills", "Software"]);
-  const skills = [...new Set((skillText.match(/[A-Za-z][A-Za-z0-9+#./ -]{2,}/g) || []).map(clean).filter(x => x.length < 42))].slice(0, 16);
+  const skills = [...new Set(skillText.split(/\\r?\\n/)
+    .map(line => clean(line.replace(/^[•·▪*-]\\s*/, "")))
+    .filter(line => line.length >= 3 && line.length <= 65 && !/^skills?$/i.test(line)))].slice(0, 16);
 
-  const expMatch = text.match(/(?:professional experience|career history)([\s\S]*?)(?=\n\s*(?:education|core capabilities|skills|selected project experience|projects|credentials)\b|$)/i);
-  const expLines = (expMatch?.[1] || "").split(/\r?\n/).map(clean).filter(Boolean);
+  const expText = section(text, ["Experience", "Professional experience", "Career history"]);
+  const expLines = expText.split(/\\r?\\n/).map(clean).filter(Boolean);
+  const datePattern = /^(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+)?(?:19|20)\\d{2}\\s*[–—-]\\s*(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+)?(?:19|20)\\d{2}$/i;
   const experience: Portfolio["experience"] = [];
-  for (let i = 0; i < expLines.length && experience.length < 8; i++) {
-    const line = expLines[i];
-    if (/\b(19|20)\d{2}\b/.test(line) && line.length < 100 && i > 0) {
-      const prev = expLines[i - 1];
-      if (prev.length > 2 && prev.length < 100)
-        experience.push({ company: prev, role: "", dates: line, description: expLines.slice(i + 1, i + 3).join(" ") });
+  for (let i = 0; i < expLines.length && experience.length < 15; i++) {
+    if (!datePattern.test(expLines[i])) continue;
+    const role = expLines[i - 2] || "";
+    const company = expLines[i - 1] || "";
+    if (!role || !company) continue;
+    const details: string[] = [];
+    for (let j = i + 1; j < expLines.length && !datePattern.test(expLines[j]); j++) {
+      const item = expLines[j].replace(/^[•·▪*-]\\s*/, "");
+      if (item.length > 12) details.push(item);
     }
+    experience.push({ role, company, dates: expLines[i], description: details.join(" ").slice(0, 900) });
   }
 
   const educationText = section(text, ["Education, credentials & software", "Education", "Qualifications"]);
-  const education = educationText.split(/\r?\n/).map(clean).filter(x => x.length > 8).slice(0, 5);
+  const education = educationText.split(/\\r?\\n/).map(clean).filter(x => x.length > 8 && !/^education$/i.test(x)).slice(0, 10);
+
   const projectText = section(text, ["Selected project experience", "Selected projects", "Projects"]);
   const projects = projectText.split(/\r?\n/).map(clean).filter(x => x.length > 8).slice(0, 8).map(name => ({ name, description: "" }));
 
