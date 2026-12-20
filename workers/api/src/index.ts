@@ -221,7 +221,7 @@ export default {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       const declaredLength = Number(req.headers.get("Content-Length") || 0);
       if (declaredLength > 1_000_000) return json({ error: "Portfolio content exceeds the 1 MB limit." }, 413, origin);
-      let body: { slug?: string; name?: string; content?: unknown };
+      let body: { slug?: string; name?: string; content?: unknown; claimToken?: string };
       try { body = await req.json() as typeof body; } catch { return json({ error: "Invalid JSON request." }, 400, origin); }
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
       const slug = slugify(typeof body.slug === "string" ? body.slug : name);
@@ -231,10 +231,28 @@ export default {
       const contentText = JSON.stringify(body.content);
       if (new TextEncoder().encode(contentText).length > 1_000_000) return json({ error: "Portfolio content exceeds the 1 MB limit." }, 413, origin);
       try {
-        const id = crypto.randomUUID();
-        await env.DB.prepare("INSERT INTO portfolios (id, slug, name, content, published, created_at, updated_at) VALUES (?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) ON CONFLICT(slug) DO UPDATE SET name=excluded.name, content=excluded.content, published=1, updated_at=CURRENT_TIMESTAMP")
-          .bind(id, slug, name, contentText).run();
-        return json({ id, slug, url: env.PUBLIC_BASE_URL + "/" + slug, published: true }, 200, origin);
+        const account = await currentAccount(req, env);
+        const existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
+          .first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
+        if (existing) {
+          if (existing.account_id && (!account || existing.account_id !== account.id)) {
+            return json({ error: "This portfolio belongs to another account." }, 403, origin);
+          }
+          if (!existing.account_id) {
+            if (!existing.claim_token_hash || !body.claimToken || await sha256(body.claimToken) !== existing.claim_token_hash) {
+              return json({ error: "This portfolio needs its original private claim token to be edited." }, 403, origin);
+            }
+            if (account) await env.DB.prepare("UPDATE portfolios SET account_id=? WHERE id=? AND account_id IS NULL")
+              .bind(account.id, existing.id).run();
+          }
+          await env.DB.prepare("UPDATE portfolios SET name=?,content=?,published=1,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+            .bind(name, contentText, existing.id).run();
+          return json({ id: existing.id, slug, url: env.PUBLIC_BASE_URL + "/" + slug, published: true, claimed: Boolean(account) }, 200, origin);
+        }
+        const id = crypto.randomUUID(), claimToken = randomToken();
+        await env.DB.prepare("INSERT INTO portfolios (id,slug,name,content,published,account_id,claim_token_hash,created_at,updated_at) VALUES (?,?,?,?,1,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+          .bind(id, slug, name, contentText, account?.id || null, await sha256(claimToken)).run();
+        return json({ id, slug, url: env.PUBLIC_BASE_URL + "/" + slug, published: true, claimToken }, 201, origin);
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
         if (/unique|constraint/i.test(message)) return json({ error: "That portfolio address is already in use." }, 409, origin);
