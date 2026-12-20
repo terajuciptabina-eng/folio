@@ -204,7 +204,7 @@ const looksLikePersonName = (value: string) => {
  * This prevents a referee or contact name later in a two-column CV from becoming
  * the portfolio owner's name.
  */
-export async function extractCVName(file: File): Promise<string> {
+export async function extractCVName(file: File, extractedText = ""): Promise<string> {
   const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
   if (isPdf) {
     const pdfjs = await import("pdfjs-dist");
@@ -240,7 +240,8 @@ export async function extractCVName(file: File): Promise<string> {
     if (candidate) return candidate.toLowerCase()
       .replace(/(^|[\s'-])([\p{L}])/gu, (_m, sep, letter) => sep + letter.toUpperCase())
       .replace(/\b(Bin|Binti|Bt)\b/g, word => word.toUpperCase());
-    return "";
+    const fallback = extractedText.split(/\r?\n/).map(clean).filter(Boolean).filter(looksLikePersonName);
+    return fallback[0] || "";
   }
   if (file.name.toLowerCase().endsWith(".docx")) {
     const mammoth = await import("mammoth");
@@ -318,12 +319,34 @@ export async function readCV(file: File): Promise<string> {
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
     const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
     const pages: string[] = [];
+    let ocrWorker: any = null;
+    try {
     for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
       const page = await pdf.getPage(pageNo);
       const content = await page.getTextContent();
       const items = content.items.filter((item): item is typeof item & { str: string; transform: number[]; width?: number } => "str" in item && "transform" in item)
         .map(item => ({ text: item.str, x: item.transform[4], y: item.transform[5], width: Math.max(item.width || 0, item.str.length * 2) }))
         .filter(item => item.text.trim());
+      const pageTextLength = items.reduce((total, item) => total + item.text.trim().length, 0);
+      if (pageTextLength < 55) {
+        if (!ocrWorker) {
+          const { createWorker } = await import("tesseract.js");
+          ocrWorker = await createWorker("eng+msa");
+        }
+        const viewport = page.getViewport({ scale: 2 });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Unable to prepare this CV for reading.");
+        await page.render({ canvas, canvasContext: context, viewport }).promise;
+        const result = await ocrWorker.recognize(canvas);
+        const recognized = result.data.text.trim();
+        if (recognized) {
+          pages.push("\n[[FOLIO_PAGE_" + pageNo + "]]\n[[FOLIO_COLUMN_1]]\n" + recognized);
+          continue;
+        }
+      }
       const pageWidth = Math.abs(page.view[2] - page.view[0]) || 600;
       const pageHeight = Math.abs(page.view[3] - page.view[1]) || 800;
       const bandHeight = 12;
@@ -388,7 +411,10 @@ export async function readCV(file: File): Promise<string> {
       // Preserve page-local column boundaries; the parser starts a fresh section context for each column.
       pages.push(columns.map((column, index) => "[[FOLIO_COLUMN_" + (index + 1) + "]]\n" + readColumn(column).join("\n")).filter(Boolean).join("\n"));
     }
-    return pages.map((page, index) => "\n[[FOLIO_PAGE_" + (index + 1) + "]]\n" + page).join("\n");
+    } finally {
+      if (ocrWorker) await ocrWorker.terminate();
+    }
+    return pages.map((page, index) => page.startsWith("\n[[FOLIO_PAGE_") ? page : "\n[[FOLIO_PAGE_" + (index + 1) + "]]\n" + page).join("\n");
   }
   if (file.name.toLowerCase().endsWith(".docx")) {
     const mammoth = await import("mammoth");
