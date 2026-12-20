@@ -171,9 +171,13 @@ async function oauthCallback(req:Request,env:Env,provider:"google"|"facebook"){
         await env.DB.prepare("UPDATE accounts SET email_verified_at=COALESCE(email_verified_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(accountId).run();
       }else{
         stage="account_create";
-        const salt=randomToken(16),randomPassword=randomToken(48),hash=await passwordHash(randomPassword,salt);
+        // OAuth-only accounts receive an intentionally unusable local-password credential.
+        // This avoids running PBKDF2 for a password the member never created, while keeping
+        // the existing NOT NULL password columns compatible with the accounts schema.
+        // A later password-reset flow can replace this marker with a normal PBKDF2 hash.
+        const salt=randomToken(16),unusablePasswordHash="oauth-disabled:"+randomToken(48);
         await env.DB.prepare("INSERT INTO accounts (id,full_name,email,phone,password_hash,password_salt,email_verified_at) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)")
-          .bind(accountId,name.slice(0,100)||"Folio member",email,"",hash,salt).run();
+          .bind(accountId,name.slice(0,100)||"Folio member",email,"",unusablePasswordHash,salt).run();
       }
       stage="identity_create";
       try{await env.DB.prepare("INSERT INTO oauth_identities (id,account_id,provider,provider_subject,email) VALUES (?,?,?,?,?)")
