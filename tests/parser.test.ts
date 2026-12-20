@@ -13,7 +13,7 @@ describe("parseCV multi-format regression", () => {
     const cv = [
       "Professional Profile", "Experienced quantity surveying professional with a strong construction background.",
       "QUANTITY SURVEYOR"
-    ].join("\\n");
+    ].join("\n");
     const result = parseCV(cv, "NUR A TIKAH BT RAKMAN");
     expect(result.name).toBe("Nur Atikah BT Rakman");
     expect(result.headline).toBe("Quantity Surveyor");
