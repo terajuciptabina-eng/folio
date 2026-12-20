@@ -366,8 +366,8 @@ export async function readCV(file: File): Promise<string> {
           }).join("").replace(/\s+/g, " ").trim();
         }).filter(Boolean);
       };
-      // Preserve column boundaries so sidebar text is not silently fused into the main column.
-      pages.push(columns.map(readColumn).filter(column => column.length).map(column => column.join("\n")).join("\n\n"));
+      // Preserve page-local column boundaries; the parser starts a fresh section context for each column.
+      pages.push(columns.map((column, index) => "[[FOLIO_COLUMN_" + (index + 1) + "]]\n" + readColumn(column).join("\n")).filter(Boolean).join("\n"));
     }
     return pages.map((page, index) => "\n[[FOLIO_PAGE_" + (index + 1) + "]]\n" + page).join("\n");
   }
