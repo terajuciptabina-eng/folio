@@ -400,7 +400,6 @@ export default function App() {
         setMessage("Your A4 Digital CV PDF has been generated. Check Downloads.");
       }
     }catch(err){
-      if(pdfWindow&&!pdfWindow.closed)pdfWindow.close();
       if(objectUrl)URL.revokeObjectURL(objectUrl);
       setMessage(err instanceof Error?err.message:"Unable to generate the PDF. Please try again.");
     }finally{exportHost?.remove();setBusy(false);}
