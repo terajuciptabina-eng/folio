@@ -54,8 +54,9 @@ export default {
       const row = await env.DB.prepare("SELECT content FROM portfolios WHERE slug=? AND published=1").bind(slug).first<{ content: string }>();
       if (!row) return new Response("Not found", { status: 404 });
       try {
-        const data = JSON.parse(row.content) as { photoUrl?: string };
-        const match = data.photoUrl?.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i);
+        const data = JSON.parse(row.content) as { photoUrl?: string; socialImage?: string };
+        const imageData = data.socialImage || data.photoUrl;
+        const match = imageData?.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i);
         if (!match) return new Response("Profile image not found", { status: 404 });
         const mime = match[1].toLowerCase() === "jpg" ? "image/jpeg" : "image/" + match[1].toLowerCase();
         const binary = atob(match[2].replace(/\s/g, ""));
@@ -123,7 +124,9 @@ export default {
           .replace(/\s+/g, " ").trim().slice(0, 240);
         const fallbackOgImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.svg`;
         let socialImage = fallbackOgImage;
-        if (data.photoUrl) {
+        if (data.socialImage && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(data.socialImage)) {
+          socialImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg`;
+        } else if (data.photoUrl) {
           if (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(data.photoUrl)) {
             socialImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg`;
           } else {
