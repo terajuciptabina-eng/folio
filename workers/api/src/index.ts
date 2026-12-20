@@ -6,6 +6,8 @@ export interface Env {
   TOYYIBPAY_SECRET_KEY?: string;
   TOYYIBPAY_CATEGORY_CODE?: string;
   TOYYIBPAY_BASE_URL?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
 }
 const allowedOrigin = "https://folio.hellogomogie.com";
 const corsHeaders = (origin: string | null) => ({
@@ -47,6 +49,23 @@ function sessionResponse(data: unknown, token: string | null, status = 200, orig
   if (token) headers.append("Set-Cookie", "folio_session=" + encodeURIComponent(token) + "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000");
   if (token === "") headers.append("Set-Cookie", "folio_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
   return new Response(JSON.stringify(data), { status, headers });
+}
+async function sendAccountEmail(env: Env, to: string, subject: string, html: string) {
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) throw new Error("Email delivery is not configured.");
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject, html })
+  });
+  if (!response.ok) throw new Error("Email provider rejected the message.");
+}
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch] || ch));
+async function createAuthToken(env: Env, accountId: string, purpose: "verify_email" | "reset_password", ttlHours: number) {
+  await env.DB.prepare("DELETE FROM auth_tokens WHERE account_id=? AND purpose=?").bind(accountId,purpose).run();
+  const token = randomToken();
+  await env.DB.prepare("INSERT INTO auth_tokens (id,account_id,purpose,token_hash,expires_at) VALUES (?,?,?,?,datetime('now',?))")
+    .bind(crypto.randomUUID(),accountId,purpose,await sha256(token),"+"+ttlHours+" hours").run();
+  return token;
 }
 function md5Hex(input: string) {
   const bytes = [...encoder.encode(input)], bitLength = bytes.length * 8;
@@ -103,10 +122,15 @@ export default {
       try {
         await env.DB.prepare("INSERT INTO accounts (id,full_name,email,phone,password_hash,password_salt) VALUES (?,?,?,?,?,?)")
           .bind(id, fullName, email, phone, hash, salt).run();
-        const token = randomToken();
-        await env.DB.prepare("INSERT INTO sessions (id,account_id,token_hash,expires_at) VALUES (?,?,?,datetime('now','+30 days'))")
-          .bind(crypto.randomUUID(), id, await sha256(token)).run();
-        return sessionResponse({ account: { id, fullName, email, phone }, premium: false }, token, 201, origin);
+        const token = await createAuthToken(env,id,"verify_email",24);
+        const verifyUrl = env.PUBLIC_BASE_URL + "/api/auth/verify?token=" + encodeURIComponent(token);
+        try {
+          await sendAccountEmail(env,email,"Verify your Folio email address",
+            "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#172638'><h1>Verify your email</h1><p>Hello "+escapeHtml(fullName)+",</p><p>Confirm your email address to activate your Folio account.</p><p><a href='"+verifyUrl+"' style='display:inline-block;padding:13px 20px;background:#172638;color:#fff;text-decoration:none;border-radius:7px'>Verify email address</a></p><p>This link expires in 24 hours. If you did not create this account, you can ignore this email.</p></div>");
+        } catch {
+          return json({ message: "Your account was created, but the verification email could not be sent. Use Resend verification after email delivery is configured." }, 201, origin);
+        }
+        return json({ message: "Account created. Check your email for the verification link." }, 201, origin);
       } catch (error) {
         if (/unique|constraint/i.test(error instanceof Error ? error.message : "")) return json({ error: "An account with this email already exists." }, 409, origin);
         return json({ error: "Unable to create your account right now." }, 500, origin);
@@ -117,17 +141,71 @@ export default {
       let body: { email?: string; password?: string };
       try { body = await req.json() as typeof body; } catch { return json({ error: "Invalid request." }, 400, origin); }
       const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
-      const account = await env.DB.prepare("SELECT id,full_name,email,phone,password_hash,password_salt FROM accounts WHERE email=? COLLATE NOCASE")
-        .bind(email).first<{id:string;full_name:string;email:string;phone:string;password_hash:string;password_salt:string}>();
+      const account = await env.DB.prepare("SELECT id,full_name,email,phone,password_hash,password_salt,email_verified_at FROM accounts WHERE email=? COLLATE NOCASE")
+        .bind(email).first<{id:string;full_name:string;email:string;phone:string;password_hash:string;password_salt:string;email_verified_at:string|null}>();
       if (!account || !password || (await passwordHash(password, account.password_salt)) !== account.password_hash) {
         return json({ error: "Email or password is incorrect." }, 401, origin);
       }
+      if (!account.email_verified_at) return json({ error: "Please verify your email address before signing in. Check your inbox for the verification link." }, 403, origin);
       const token = randomToken();
       await env.DB.prepare("INSERT INTO sessions (id,account_id,token_hash,expires_at) VALUES (?,?,?,datetime('now','+30 days'))")
         .bind(crypto.randomUUID(), account.id, await sha256(token)).run();
       const sub = await env.DB.prepare("SELECT status,expires_at FROM subscriptions WHERE account_id=?").bind(account.id).first<{status:string;expires_at:string|null}>();
       const premium = Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now());
       return sessionResponse({ account: { id: account.id, fullName: account.full_name, email: account.email, phone: account.phone }, premium, subscription: sub || null }, token, 200, origin);
+    }
+    if (path === "/api/auth/verify" && req.method === "GET") {
+      const token = url.searchParams.get("token") || "";
+      if (!/^[a-f0-9]{64}$/.test(token)) return new Response("Invalid or expired verification link.", { status: 400 });
+      const row = await env.DB.prepare("SELECT id,account_id FROM auth_tokens WHERE token_hash=? AND purpose='verify_email' AND expires_at>CURRENT_TIMESTAMP")
+        .bind(await sha256(token)).first<{id:string;account_id:string}>();
+      if (!row) return new Response("This verification link is invalid or has expired. Request a new one from Folio.", { status: 410 });
+      await env.DB.prepare("UPDATE accounts SET email_verified_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(row.account_id).run();
+      await env.DB.prepare("DELETE FROM auth_tokens WHERE account_id=? AND purpose='verify_email'").bind(row.account_id).run();
+      return Response.redirect(env.PUBLIC_BASE_URL + "/?verified=1",302);
+    }
+    if (path === "/api/auth/verification/resend" && req.method === "POST") {
+      let body:{email?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
+      const email=String(body.email||"").trim().toLowerCase();
+      const account=await env.DB.prepare("SELECT id,full_name,email,email_verified_at FROM accounts WHERE email=? COLLATE NOCASE")
+        .bind(email).first<{id:string;full_name:string;email:string;email_verified_at:string|null}>();
+      if(account&&!account.email_verified_at){
+        try{
+          const token=await createAuthToken(env,account.id,"verify_email",24);
+          const verifyUrl=env.PUBLIC_BASE_URL+"/api/auth/verify?token="+encodeURIComponent(token);
+          await sendAccountEmail(env,account.email,"Verify your Folio email address",
+            "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#172638'><h1>Verify your email</h1><p>Hello "+escapeHtml(account.full_name)+",</p><p><a href='"+verifyUrl+"' style='display:inline-block;padding:13px 20px;background:#172638;color:#fff;text-decoration:none;border-radius:7px'>Verify email address</a></p><p>This link expires in 24 hours.</p></div>");
+        }catch{return json({error:"Email delivery is temporarily unavailable. Please try again later."},503,origin);}
+      }
+      return json({message:"If an unverified account exists for that email, a new verification link has been sent."},200,origin);
+    }
+    if (path === "/api/auth/forgot-password" && req.method === "POST") {
+      let body:{email?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
+      const email=String(body.email||"").trim().toLowerCase();
+      const account=await env.DB.prepare("SELECT id,full_name,email FROM accounts WHERE email=? COLLATE NOCASE AND email_verified_at IS NOT NULL")
+        .bind(email).first<{id:string;full_name:string;email:string}>();
+      if(account){
+        try{
+          const token=await createAuthToken(env,account.id,"reset_password",1);
+          const resetUrl=env.PUBLIC_BASE_URL+"/?reset="+encodeURIComponent(token);
+          await sendAccountEmail(env,account.email,"Reset your Folio password",
+            "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#172638'><h1>Reset your password</h1><p>Hello "+escapeHtml(account.full_name)+",</p><p>Use this link to choose a new password.</p><p><a href='"+resetUrl+"' style='display:inline-block;padding:13px 20px;background:#172638;color:#fff;text-decoration:none;border-radius:7px'>Reset password</a></p><p>This link expires in one hour. If you did not request this, ignore this email.</p></div>");
+        }catch{return json({error:"Password reset email is temporarily unavailable. Please try again later."},503,origin);}
+      }
+      return json({message:"If a verified account exists for that email, password reset instructions have been sent."},200,origin);
+    }
+    if (path === "/api/auth/reset-password" && req.method === "POST") {
+      let body:{token?:string;password?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
+      const token=String(body.token||""),password=String(body.password||"");
+      if(!/^[a-f0-9]{64}$/.test(token)||password.length<12||password.length>128)return json({error:"Use a valid reset link and a password of at least 12 characters."},400,origin);
+      const row=await env.DB.prepare("SELECT id,account_id FROM auth_tokens WHERE token_hash=? AND purpose='reset_password' AND expires_at>CURRENT_TIMESTAMP")
+        .bind(await sha256(token)).first<{id:string;account_id:string}>();
+      if(!row)return json({error:"This password reset link is invalid or has expired. Request a new one."},410,origin);
+      const salt=randomToken(16),hash=await passwordHash(password,salt);
+      await env.DB.prepare("UPDATE accounts SET password_hash=?,password_salt=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(hash,salt,row.account_id).run();
+      await env.DB.prepare("DELETE FROM auth_tokens WHERE account_id=? AND purpose='reset_password'").bind(row.account_id).run();
+      await env.DB.prepare("DELETE FROM sessions WHERE account_id=?").bind(row.account_id).run();
+      return json({message:"Password updated. Sign in with your new password."},200,origin);
     }
     if (path === "/api/auth/logout" && req.method === "POST") {
       const token = cookieToken(req);
