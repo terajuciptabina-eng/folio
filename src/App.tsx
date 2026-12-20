@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, Download, Globe2, LayoutTemplate, LoaderCircle, Sparkles, UploadCloud } from "lucide-react";
-import { extractCVPhoto, parseCV, readCV } from "./parser";
+import { extractCVName, extractCVPhoto, parseCV, readCV } from "./parser";
 import type { Portfolio } from "./types";
 
 const templates: {id: Portfolio["template"];name:string;desc:string}[] = [
@@ -179,9 +179,10 @@ export default function App() {
     if(!file)return;
     setBusy(true);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
-      const [text, extractedPhoto]=await Promise.all([readCV(file),extractCVPhoto(file)]);
+      const [text, extractedPhoto, detectedName]=await Promise.all([readCV(file),extractCVPhoto(file),extractCVName(file)]);
       if(text.trim().length<80) throw new Error("We couldn't extract enough selectable text from this file.");
       const data=parseCV(text);
+      if(detectedName){data.name=detectedName;data.slug=detectedName.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"my-portfolio";}
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
       setMessage("Your portfolio has been generated.");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to read this CV.");}

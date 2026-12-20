@@ -111,29 +111,10 @@ export function parseCV(text: string): Portfolio {
   const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s|]+/i)?.[0] || "";
   const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?/i)?.[0] || "";
 
-  const normalizeSpacedCaps = (value: string) => value
-    .split(/\s{2,}/)
-    .map(segment => {
-      const token = segment.trim();
-      return /^[A-Z](?:\s+[A-Z])+$/.test(token) ? token.replace(/\s+/g, "") : token;
-    })
-    .join(" ")
-    .replace(/\b(BINTI|BIN)([A-Z]{3,})\b/gi, "$1 $2");
-  const normalizedLines = rawLines.map(normalizeSpacedCaps);
-  // Names can be split across PDF text runs or lines when the source uses columns.
-  // Search the normalized document stream, not only one extracted line.
-  const identityText = normalizedLines.join(" ").replace(/\s+/g, " ").trim();
-  // Malay CVs commonly use "BT" as an abbreviation for "Binti".
-  // Capture only the person's name, even if the profession follows on the same line.
-  const explicitName = identityText.match(/\b([A-Z][A-Z'-]+(?:\s+[A-Z][A-Z'-]+){1,3}\s+(?:BIN|BINTI|BT)\.?\s+[A-Z][A-Z'-]+)\b/i)?.[1] || "";
-  const nameCandidates = normalizedLines.filter(l =>
-    /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) &&
-    l.split(/\\s+/).length >= 2 && l.length <= 70 &&
-    !isLikelyHeading(l) && !/^(WORK EXPERIENCE|COURSES ATTENDED|PERSONAL SKILL|TECHNICAL SKILL|CONTACT|REFERENCE|ACHIEVEMENTS)$/i.test(l)
-  );
-  const rawName = clean(explicitName || nameCandidates[0] ||
-    normalizedLines.find(l => l.length <= 55 && !isContact(l) && !isLikelyHeading(l)) || "Your Name");
-  const name = rawName.toLowerCase().replace(/(^|[\\s'-])([a-z])/g, (_match, separator, letter) => separator + letter.toUpperCase());
+  // parseCV deliberately does not guess a name from the whole document.
+  // Reference contacts and referees can contain perfectly valid human names.
+  const rawName = "Your Name";
+  const name = rawName;
 
   // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
   const headlineCandidates = lines.filter(l =>
@@ -190,6 +171,62 @@ export function parseCV(text: string): Portfolio {
     "professional";
 
   return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, skills: enrichedSkills, experience, education: [...education, ...credentials.map(x => "Certification: " + x)].slice(0, 20), courses, projects, sourceText: text, slug: slugify(name), template };
+}
+
+
+const looksLikePersonName = (value: string) => {
+  const line = clean(value).replace(/[|•·]+/g, " ").replace(/\s+/g, " ");
+  const words = line.split(" ");
+  if (words.length < 2 || words.length > 6 || line.length > 72) return false;
+  if (!words.every(word => /^[\p{L}][\p{L}'’-]*\.?$/u.test(word))) return false;
+  const normalized = line.toLowerCase().replace(/[.]/g, "");
+  const blocked = /\b(resume|curriculum|vitae|profile|professional|about|career|objective|summary|experience|education|qualification|skills|contact|reference|referee|achievement|course|attended|quantity|surveyor|engineer|manager|director|assistant|executive|technician|teacher|developer|designer|accountant|nurse|architect|consultant|officer|coordinator|company|limited|berhad|university|college|school|department|ministry)\b/i;
+  if (blocked.test(normalized)) return false;
+  if (/^(mr|mrs|ms|miss|dr|prof)\b/i.test(normalized)) return false;
+  return true;
+};
+
+/**
+ * Extracts a candidate name only from the identity/header region of the first page.
+ * This prevents a referee or contact name later in a two-column CV from becoming
+ * the portfolio owner's name.
+ */
+export async function extractCVName(file: File): Promise<string> {
+  const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  if (isPdf) {
+    const pdfjs = await import("pdfjs-dist");
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    const page = await pdf.getPage(1);
+    const content = await page.getTextContent();
+    const pageTop = page.view[3];
+    const pageHeight = Math.abs(page.view[3] - page.view[1]) || 800;
+    const headerItems = content.items
+      .filter((item): item is typeof item & { str: string; transform: number[]; width?: number } => "str" in item && "transform" in item)
+      .map(item => ({ text: item.str.trim(), x: item.transform[4], y: pageTop - item.transform[5] }))
+      .filter(item => item.text && item.y >= -2 && item.y <= pageHeight * 0.22);
+    const rows: { y: number; parts: { x: number; text: string }[] }[] = [];
+    for (const item of headerItems) {
+      let row = rows.find(candidate => Math.abs(candidate.y - item.y) <= 3);
+      if (!row) { row = { y: item.y, parts: [] }; rows.push(row); }
+      row.parts.push({ x: item.x, text: item.text });
+    }
+    const candidates = rows
+      .sort((x, y) => x.y - y.y)
+      .map(row => row.parts.sort((x, y) => x.x - y.x).map(part => part.text).join(" "))
+      .map(clean)
+      .filter(looksLikePersonName);
+    const candidate = candidates[0] || "";
+    if (candidate) return candidate.replace(/\b(bin|binti|bt)\b/gi, word => word.toUpperCase())
+      .toLowerCase().replace(/(^|[\s'-])([\p{L}])/gu, (_m, sep, letter) => sep + letter.toUpperCase());
+    return "";
+  }
+  if (file.name.toLowerCase().endsWith(".docx")) {
+    const mammoth = await import("mammoth");
+    const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    const candidates = result.value.split(/\r?\n/).map(clean).filter(looksLikePersonName);
+    return candidates[0] || "";
+  }
+  return "";
 }
 
 export async function extractCVPhoto(file: File): Promise<string> {
