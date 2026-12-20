@@ -13,14 +13,27 @@ const templates: {id: Portfolio["template"];name:string;desc:string}[] = [
 async function buildSocialPreview(name:string,headline:string,photoUrl:string):Promise<string> {
   const canvas=document.createElement("canvas"); canvas.width=1200; canvas.height=630;
   const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("Unable to prepare the share preview image.");
-  const bg=ctx.createLinearGradient(0,0,1200,630); bg.addColorStop(0,"#0b1110"); bg.addColorStop(.58,"#14231d"); bg.addColorStop(1,"#243a2c");
-  ctx.fillStyle=bg; ctx.fillRect(0,0,1200,630);
-  ctx.fillStyle="#c6f36b"; ctx.globalAlpha=.09; ctx.beginPath(); ctx.arc(0,0,500,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
-  ctx.fillStyle="#c6f36b"; ctx.font="800 34px Arial"; ctx.fillText("f.",76,78);
-  ctx.fillStyle="#f4f5ef"; ctx.font="700 27px Arial"; ctx.fillText("FOLIO",119,76);
-  ctx.fillStyle="#9eaaa1"; ctx.font="15px Arial"; ctx.fillText("BY GOMOGIE  /  DIGITAL PORTFOLIO",222,76);
-  ctx.strokeStyle="rgba(255,255,255,.17)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(76,108); ctx.lineTo(1124,108); ctx.stroke();
-  const cx=900,cy=350,r=215;
+  // Premium navy / champagne / ivory visual system.
+  const dark=ctx.createLinearGradient(0,0,1200,470); dark.addColorStop(0,"#101722"); dark.addColorStop(.62,"#182536"); dark.addColorStop(1,"#0d1722");
+  ctx.fillStyle=dark; ctx.fillRect(0,0,1200,470);
+  // Architectural geometry on the portrait side.
+  ctx.save(); ctx.globalAlpha=.34;
+  const glass=ctx.createLinearGradient(850,0,1200,450); glass.addColorStop(0,"#526b87"); glass.addColorStop(1,"#172b43");
+  ctx.fillStyle=glass; ctx.beginPath(); ctx.moveTo(930,0); ctx.lineTo(1200,0); ctx.lineTo(1200,470); ctx.lineTo(735,470); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="#d8b76b"; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(930,0); ctx.lineTo(735,470); ctx.moveTo(1040,0); ctx.lineTo(930,470); ctx.stroke();
+  ctx.strokeStyle="rgba(224,233,242,.28)"; ctx.lineWidth=2;
+  for(let x=980;x<1200;x+=54){ctx.beginPath();ctx.moveTo(x,24);ctx.lineTo(x,452);ctx.stroke();}
+  for(let y=80;y<470;y+=66){ctx.beginPath();ctx.moveTo(920,y);ctx.lineTo(1200,y);ctx.stroke();}
+  ctx.restore();
+  // Brand lockup.
+  ctx.fillStyle="#d8b76b"; ctx.beginPath(); ctx.moveTo(76,54); ctx.lineTo(102,54); ctx.lineTo(78,105); ctx.lineTo(52,105); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(112,54); ctx.lineTo(138,54); ctx.lineTo(114,105); ctx.lineTo(88,105); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#f7f7f4"; ctx.font="700 54px Arial"; ctx.fillText("Folio",158,96);
+  ctx.fillStyle="#d5d9df"; ctx.font="22px Arial"; ctx.fillText("by GomoGie",160,122);
+  ctx.strokeStyle="rgba(255,255,255,.35)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(338,56); ctx.lineTo(338,120); ctx.stroke();
+  ctx.fillStyle="#c9d0d9"; ctx.font="22px Arial"; ctx.fillText("Professional Portfolio",374,96);
+  // Portrait with warm champagne ring.
+  const cx=925,cy=276,r=178;
   if(photoUrl){
     const img=new Image(); img.src=photoUrl;
     await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(new Error("The profile photo could not be prepared for the share preview."));});
@@ -28,24 +41,42 @@ async function buildSocialPreview(name:string,headline:string,photoUrl:string):P
     const scale=Math.max((r*2)/img.width,(r*2)/img.height),w=img.width*scale,h=img.height*scale;
     ctx.drawImage(img,cx-w/2,cy-h/2,w,h); ctx.restore();
   } else {
-    ctx.fillStyle="#263d30"; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle="#c6f36b"; ctx.font="700 110px Arial"; ctx.textAlign="center"; ctx.fillText(name.trim().split(/\\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),cx,cy+38); ctx.textAlign="left";
+    ctx.fillStyle="#26374a"; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="#e5c77d"; ctx.font="700 100px Arial"; ctx.textAlign="center"; ctx.fillText(name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),cx,cy+34); ctx.textAlign="left";
   }
-  ctx.strokeStyle="#c6f36b"; ctx.lineWidth=5; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
-  ctx.fillStyle="#c6f36b"; ctx.font="700 17px Arial"; ctx.fillText("PROFESSIONAL PROFILE",76,177);
-  ctx.fillStyle="#f5f5ef"; ctx.font="700 62px Arial";
-  const maxWidth=650, words=name.trim().split(/\\s+/); let line="",y=275;
-  for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){ctx.fillText(line,76,y);line=word;y+=74;}else line=test;}
-  if(line)ctx.fillText(line,76,y);
-  ctx.fillStyle="#c6f36b"; ctx.font="700 27px Arial";
-  const role=(headline||"Professional Portfolio").replace(/\\s+/g," ").trim();
-  let roleLine="",ry=y+62;
-  for(const word of role.split(" ")){const test=roleLine?roleLine+" "+word:word;if(ctx.measureText(test).width>640&&roleLine){ctx.fillText(roleLine,76,ry);roleLine=word;ry+=36;}else roleLine=test;}
-  if(roleLine)ctx.fillText(roleLine,76,ry);
-  ctx.fillStyle="#aab7ad"; ctx.font="18px Arial"; ctx.fillText("EXPERIENCE  /  EXPERTISE  /  IMPACT",76,525);
-  ctx.fillStyle="#c6f36b"; ctx.fillRect(76,558,1048,4);
-  ctx.fillStyle="#aab7ad"; ctx.font="16px Arial"; ctx.fillText("folio.hellogomogie.com",76,592);
-  return canvas.toDataURL("image/jpeg",.9);
+  ctx.strokeStyle="#e5c77d"; ctx.lineWidth=7; ctx.beginPath(); ctx.arc(cx,cy,r+3,0,Math.PI*2); ctx.stroke();
+  // Editorial text block. Fit long names without crossing the portrait.
+  ctx.fillStyle="#d8b76b"; ctx.font="700 17px Arial"; ctx.fillText("PROFESSIONAL PROFILE",78,190);
+  const maxWidth=700, words=name.trim().split(/\s+/);
+  let nameSize=58; ctx.font="700 "+nameSize+"px Arial";
+  while(nameSize>42 && Math.max(...words.map(w=>ctx.measureText(w).width))>maxWidth){nameSize-=2;ctx.font="700 "+nameSize+"px Arial";}
+  const nameLines:string[]=[]; let line="";
+  for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){nameLines.push(line);line=word;}else line=test;}
+  if(line)nameLines.push(line);
+  const shownNameLines=nameLines.slice(0,2); let y=260;
+  ctx.fillStyle="#fbfbf8"; ctx.font="700 "+nameSize+"px Arial";
+  for(const part of shownNameLines){ctx.fillText(part,78,y);y+=nameSize+10;}
+  // Gold role pill, sized to the text and safely clipped to the left column.
+  const role=(headline||"Professional Portfolio").replace(/^[•●▪◦‣*\s]+/,"").replace(/\s+/g," ").trim();
+  let roleSize=25; ctx.font="700 "+roleSize+"px Arial";
+  while(roleSize>18&&ctx.measureText(role).width>530){roleSize-=1;ctx.font="700 "+roleSize+"px Arial";}
+  const pillY=Math.max(318,y+12),pillW=Math.min(550,ctx.measureText(role).width+56);
+  ctx.fillStyle="#e2c16f"; ctx.beginPath(); ctx.roundRect(78,pillY,pillW,52,26); ctx.fill();
+  ctx.fillStyle="#17202a"; ctx.font="700 "+roleSize+"px Arial"; ctx.fillText(role,102,pillY+34);
+  // Quiet credentials row.
+  ctx.fillStyle="#f4f4f0"; ctx.font="20px Arial";
+  ctx.fillText("Experience",82,438); ctx.fillStyle="#d8b76b"; ctx.fillRect(202,420,2,25);
+  ctx.fillStyle="#f4f4f0"; ctx.fillText("Expertise",228,438); ctx.fillStyle="#d8b76b"; ctx.fillRect(330,420,2,25);
+  ctx.fillStyle="#f4f4f0"; ctx.fillText("Career Highlights",356,438);
+  // Ivory metadata strip for a clear, readable link preview.
+  ctx.fillStyle="#f5f4f0"; ctx.fillRect(0,470,1200,160);
+  ctx.fillStyle="#121820"; ctx.font="700 32px Arial";
+  const cardTitle=name.trim()+" — Folio"; ctx.fillText(cardTitle.length>56?cardTitle.slice(0,53)+"…":cardTitle,52,520);
+  ctx.fillStyle="#59616c"; ctx.font="23px Arial";
+  const desc=(headline||"Professional digital portfolio").replace(/\s+/g," ").trim();
+  ctx.fillText(desc.length>76?desc.slice(0,73)+"…":desc,52,563);
+  ctx.fillStyle="#1d2732"; ctx.font="22px Arial"; ctx.fillText("↗  folio.hellogomogie.com",52,608);
+  return canvas.toDataURL("image/jpeg",.92);
 }
 
 export default function App() {
