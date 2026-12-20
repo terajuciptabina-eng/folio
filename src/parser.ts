@@ -68,7 +68,7 @@ export function parseCV(text: string): Portfolio {
     /software engineer|software developer|programming|javascript|python|full[- ]stack developer/.test(upper) ? "developer" :
     "professional";
 
-  return { name, headline, email, phone, location: "", website, linkedin, summary, skills, experience, education, projects, sourceText: text, slug: slugify(name), template };
+  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, skills, experience, education, projects, sourceText: text, slug: slugify(name), template };
 }
 
 export async function readCV(file: File): Promise<string> {
