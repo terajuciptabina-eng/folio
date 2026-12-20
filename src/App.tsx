@@ -80,6 +80,7 @@ async function buildSocialPreview(name:string,headline:string,photoUrl:string):P
 export default function App() {
   const [portfolio,setPortfolio]=useState<Portfolio|null>(null);
   const [busy,setBusy]=useState(false);
+  const [pendingPdfFile,setPendingPdfFile]=useState<File|null>(null);
   const [message,setMessage]=useState("Upload your CV to create your portfolio.");
   const [fileName,setFileName]=useState("");
   const [template,setTemplate]=useState<Portfolio["template"]>("executive");
@@ -360,13 +361,33 @@ export default function App() {
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
         pagebreak:{mode:["css","legacy"],avoid:[".pdf-grid-row",".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
       }).from(clone).outputPdf("blob");
-      const url=URL.createObjectURL(blob);
-      const link=document.createElement("a");link.href=url;link.download=filename;link.style.display="none";
-      document.body.appendChild(link);link.click();link.remove();
-      window.setTimeout(()=>URL.revokeObjectURL(url),60000);
-      setMessage("Your A4 Digital CV PDF has been generated. Check your Downloads or Files.");
+      const pdfFile=new File([blob],filename,{type:"application/pdf"});
+      // iOS Safari does not reliably honour the download attribute for Blob URLs.
+      // Stage the file first; a second, explicit tap invokes the native share sheet
+      // so the user can choose Save to Files with a valid user activation.
+      if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[pdfFile]})){
+        setPendingPdfFile(pdfFile);
+        setMessage("Your PDF is ready. Tap Save to Files to store it on your iPhone.");
+      }else{
+        const url=URL.createObjectURL(blob);
+        const link=document.createElement("a");link.href=url;link.download=filename;link.style.display="none";
+        document.body.appendChild(link);link.click();link.remove();
+        window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+        setMessage("Your A4 Digital CV PDF has been generated. Check your Downloads.");
+      }
     }catch(err){setMessage(err instanceof Error?err.message:"Unable to generate the PDF. Please try again.");}
     finally{exportHost?.remove();setBusy(false);}
+  }
+  async function saveGeneratedPdf() {
+    if(!pendingPdfFile)return;
+    try{
+      await navigator.share({files:[pendingPdfFile],title:pendingPdfFile.name});
+      setPendingPdfFile(null);
+      setMessage("PDF shared. Choose Save to Files in the iPhone share sheet to keep a copy.");
+    }catch(err){
+      if(err instanceof Error&&err.name==="AbortError")return;
+      setMessage(err instanceof Error?err.message:"Unable to open the iPhone save options. Please try again.");
+    }
   }
   if(publicRoute) return <main className="public-shell">
     <nav className="public-nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span>PROFESSIONAL PORTFOLIO</span></nav>
@@ -439,7 +460,7 @@ export default function App() {
         {published&&!premium&&<p className="template-plan-note">You can preview all four designs. Applying a different design to an already published portfolio is an update and requires Premium.</p>}
       </section>
       {currentPortfolio&&<PortfolioPreview data={currentPortfolio}/>}
-      <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" onClick={download}><Download size={17}/> Save as PDF</button></div>
+      <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" disabled={busy} onClick={()=>pendingPdfFile?void saveGeneratedPdf():void download()}><Download size={17}/> {busy?"Generating PDF…":pendingPdfFile?"Save PDF to Files":"Save as PDF"}</button></div>
       {(published||message!=="Your portfolio has been generated.")&&<div className="published" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<div className="published-link"><a className="view-digital-cv" href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))} target="_blank" rel="noreferrer"><Globe2 size={15}/> View your Digital CV <ArrowRight size={14}/></a><small>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</small></div>}</span></div>}
     </section>}
     <section className="how"><div className="eyebrow">THE SIMPLE WAY TO STAND OUT</div><div className="steps"><div><b>01</b><h3>Upload</h3><p>Give Folio your existing CV.</p></div><div><b>02</b><h3>Organise</h3><p>Your story is organised into a professional portfolio.</p></div><div><b>03</b><h3>Go live</h3><p>Get a shareable digital presence.</p></div></div></section>
