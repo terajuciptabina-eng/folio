@@ -180,7 +180,7 @@ const looksLikePersonName = (value: string) => {
   if (words.length < 2 || words.length > 6 || line.length > 72) return false;
   if (!words.every(word => /^[\p{L}][\p{L}'’-]*\.?$/u.test(word))) return false;
   const normalized = line.toLowerCase().replace(/[.]/g, "");
-  const blocked = /\b(resume|curriculum|vitae|profile|professional|about|career|objective|summary|experience|education|qualification|skills|contact|reference|referee|achievement|course|attended|quantity|surveyor|engineer|manager|director|assistant|executive|technician|teacher|developer|designer|accountant|nurse|architect|consultant|officer|coordinator|company|limited|berhad|university|college|school|department|ministry)\b/i;
+  const blocked = /\b(resume|curriculum|vitae|profile|professional|about|career|objective|summary|experience|education|qualification|skills|contact|reference|referee|achievement|course|attended|quantity|surveyor|engineer|manager|director|assistant|executive|technician|teacher|developer|designer|accountant|nurse|architect|consultant|officer|coordinator|company|resources|solutions|group|holdings|enterprise|corporation|limited|berhad|sdn|bhd|llp|university|college|school|department|ministry)\b/i;
   if (blocked.test(normalized)) return false;
   if (/^(mr|mrs|ms|miss|dr|prof)\b/i.test(normalized)) return false;
   return true;
@@ -203,7 +203,7 @@ export async function extractCVName(file: File): Promise<string> {
     const headerItems = content.items
       .filter((item): item is typeof item & { str: string; transform: number[]; width?: number } => "str" in item && "transform" in item)
       .map(item => ({ text: item.str.trim(), x: item.transform[4], y: pageTop - item.transform[5] }))
-      .filter(item => item.text && item.y >= -2 && item.y <= pageHeight * 0.22);
+      .filter(item => item.text && item.y >= -2 && item.y <= pageHeight * 0.35);
     const rows: { y: number; parts: { x: number; text: string }[] }[] = [];
     for (const item of headerItems) {
       let row = rows.find(candidate => Math.abs(candidate.y - item.y) <= 3);
@@ -216,14 +216,15 @@ export async function extractCVName(file: File): Promise<string> {
       .map(clean)
       .filter(looksLikePersonName);
     const candidate = candidates[0] || "";
-    if (candidate) return candidate.replace(/\b(bin|binti|bt)\b/gi, word => word.toUpperCase())
-      .toLowerCase().replace(/(^|[\s'-])([\p{L}])/gu, (_m, sep, letter) => sep + letter.toUpperCase());
+    if (candidate) return candidate.toLowerCase()
+      .replace(/(^|[\s'-])([\p{L}])/gu, (_m, sep, letter) => sep + letter.toUpperCase())
+      .replace(/\b(Bin|Binti|Bt)\b/g, word => word.toUpperCase());
     return "";
   }
   if (file.name.toLowerCase().endsWith(".docx")) {
     const mammoth = await import("mammoth");
     const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-    const candidates = result.value.split(/\r?\n/).map(clean).filter(looksLikePersonName);
+    const candidates = result.value.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 20).filter(looksLikePersonName);
     return candidates[0] || "";
   }
   return "";
