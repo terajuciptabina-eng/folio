@@ -10,7 +10,7 @@ const headingAliases: Record<string, string[]> = {
   skills: ["skills", "key skills", "core skills", "technical skills", "technical skill", "personal skill", "personal skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency", "bim delivery & technical scope", "technical scope", "kemahiran", "kemahiran utama", "kemahiran teknikal", "kompetensi", "kepakaran"],
   education: ["education", "previous education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications", "education, credentials & software", "pendidikan", "kelayakan akademik", "latar belakang pendidikan"],
   projects: ["projects", "selected projects", "project experience", "selected project experience", "portfolio", "key projects", "projek", "projek terpilih", "portfolio projek"],
-  certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials", "certification", "pensijilan", "sijil", "lesen profesional", "kelayakan profesional"],
+  certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials", "certification", "pensijilan", "lesen profesional", "kelayakan profesional"],
   courses: ["courses attended", "courses", "workshops", "professional development", "kursus", "latihan", "bengkel"],
   languages: ["languages", "language proficiency", "bahasa", "penguasaan bahasa"],
   achievements: ["achievements", "awards", "honours", "honors", "awards and achievements", "pencapaian", "anugerah", "pengiktirafan"],
@@ -44,6 +44,7 @@ function collectSections(lines: string[]) {
     if (/^\[\[FOLIO_COLUMN_\d+\]\]$/.test(line)) { current = ""; continue; }
     const exactHeading = headingKind(line);
     if (exactHeading) { current = exactHeading; result[current] ||= []; continue; }
+    if (/^credentials recorded in original CV:/i.test(line)) { (result.education ||= []).push(line); continue; }
     const embedded = splitHeading(line);
     if (embedded) {
       if (embedded.before && current) (result[current] ||= []).push(embedded.before);
