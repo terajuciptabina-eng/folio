@@ -36,9 +36,14 @@ const randomToken = (bytes = 32) => {
   const value = crypto.getRandomValues(new Uint8Array(bytes));
   return [...value].map(x => x.toString(16).padStart(2, "0")).join("");
 };
-async function passwordHash(password: string, salt: string) {
+const DEFAULT_PASSWORD_ITERATIONS = 210000;
+// Cloudflare Workers' CPU budget is tighter than a long-lived server runtime.
+// New password derivations use 100k iterations for reliable Worker execution;
+// existing hashes retain their recorded iteration count and are never invalidated.
+const NEW_PASSWORD_ITERATIONS = 100000;
+async function passwordHash(password: string, salt: string, iterations = DEFAULT_PASSWORD_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations: 210000 }, key, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations }, key, 256);
   return toHex(bits);
 }
 function cookieToken(req: Request) {
@@ -333,10 +338,10 @@ export default {
       if (fullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length < 7 || password.length < 9 || password.length > 128) {
         return json({ error: "Enter your name, a valid email, phone number and a password of at least 9 characters." }, 400, origin);
       }
-      const salt = randomToken(16), hash = await passwordHash(password, salt), id = crypto.randomUUID();
+      const salt = randomToken(16), hash = await passwordHash(password, salt, NEW_PASSWORD_ITERATIONS), id = crypto.randomUUID();
       try {
-        await env.DB.prepare("INSERT INTO accounts (id,full_name,email,phone,password_hash,password_salt) VALUES (?,?,?,?,?,?)")
-          .bind(id, fullName, email, phone, hash, salt).run();
+        await env.DB.prepare("INSERT INTO accounts (id,full_name,email,phone,password_hash,password_salt,password_iterations) VALUES (?,?,?,?,?,?,?)")
+          .bind(id, fullName, email, phone, hash, salt, NEW_PASSWORD_ITERATIONS).run();
         const token = await createAuthToken(env,id,"verify_email",24);
         const verifyUrl = env.PUBLIC_BASE_URL + "/api/auth/verify?token=" + encodeURIComponent(token);
         try {
@@ -356,9 +361,9 @@ export default {
       let body: { email?: string; password?: string };
       try { body = await req.json() as typeof body; } catch { return json({ error: "Invalid request." }, 400, origin); }
       const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
-      const account = await env.DB.prepare("SELECT id,full_name,email,phone,password_hash,password_salt,email_verified_at FROM accounts WHERE email=? COLLATE NOCASE")
-        .bind(email).first<{id:string;full_name:string;email:string;phone:string;password_hash:string;password_salt:string;email_verified_at:string|null}>();
-      if (!account || !password || (await passwordHash(password, account.password_salt)) !== account.password_hash) {
+      const account = await env.DB.prepare("SELECT id,full_name,email,phone,password_hash,password_salt,password_iterations,email_verified_at FROM accounts WHERE email=? COLLATE NOCASE")
+        .bind(email).first<{id:string;full_name:string;email:string;phone:string;password_hash:string;password_salt:string;password_iterations:number;email_verified_at:string|null}>();
+      if (!account || !password || (await passwordHash(password, account.password_salt, account.password_iterations || DEFAULT_PASSWORD_ITERATIONS)) !== account.password_hash) {
         return json({ error: "Email or password is incorrect." }, 401, origin);
       }
       if (!account.email_verified_at) return json({ error: "Please verify your email address before signing in. Check your inbox for the verification link." }, 403, origin);
@@ -421,8 +426,8 @@ export default {
       const row=await env.DB.prepare("SELECT id,account_id FROM auth_tokens WHERE token_hash=? AND purpose='reset_password' AND expires_at>CURRENT_TIMESTAMP")
         .bind(await sha256(token)).first<{id:string;account_id:string}>();
       if(!row)return json({error:"This password reset link is invalid or has expired. Request a new one."},410,origin);
-      const salt=randomToken(16),hash=await passwordHash(password,salt);
-      await env.DB.prepare("UPDATE accounts SET password_hash=?,password_salt=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(hash,salt,row.account_id).run();
+      const salt=randomToken(16),hash=await passwordHash(password,salt,NEW_PASSWORD_ITERATIONS);
+      await env.DB.prepare("UPDATE accounts SET password_hash=?,password_salt=?,password_iterations=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(hash,salt,NEW_PASSWORD_ITERATIONS,row.account_id).run();
       await env.DB.prepare("DELETE FROM auth_tokens WHERE account_id=? AND purpose='reset_password'").bind(row.account_id).run();
       await env.DB.prepare("DELETE FROM sessions WHERE account_id=?").bind(row.account_id).run();
       return json({message:"Password updated. Sign in with your new password."},200,origin);
