@@ -111,6 +111,7 @@ export default function App() {
   const [subscriptionIntent,setSubscriptionIntent]=useState<"edit"|"pdf"|"update"|null>(null);
   const [pendingPublish,setPendingPublish]=useState(false);
   const [billingBusy,setBillingBusy]=useState(false);
+  const [billingError,setBillingError]=useState("");
   const [myPortfolios,setMyPortfolios]=useState<Array<{slug:string;name:string;updatedAt:string;content:Portfolio}>>([]);
   const [portfoliosLoading,setPortfoliosLoading]=useState(false);
   const [portfoliosError,setPortfoliosError]=useState("");
@@ -227,14 +228,22 @@ export default function App() {
     setAccount(null);setPremium(false);setMessage("You have signed out.");
   }
   async function startPremium(){
+    if(billingBusy)return;
     setBillingBusy(true);
+    setBillingError("");
     try {
-      const response=await fetch("/api/billing/create",{method:"POST"});
-      const data:any=await response.json();
-      if(!response.ok)throw new Error(data.error||"Unable to start checkout.");
-      location.href=data.checkoutUrl;
-    } catch(err){setMessage(err instanceof Error?err.message:"Unable to start checkout.");setShowPremium(false);}
-    finally{setBillingBusy(false);}
+      const response=await fetch("/api/billing/create",{method:"POST",credentials:"same-origin",headers:{"Accept":"application/json"}});
+      const raw=await response.text();
+      let data:any={};
+      try{data=raw?JSON.parse(raw):{};}catch{throw new Error("The payment service returned an unreadable response. Please try again.");}
+      if(!response.ok)throw new Error(data.error||`Payment service error (${response.status}). Please try again.`);
+      if(typeof data.checkoutUrl!=="string"||!/^https:\/\/(?:dev\.)?toyyibpay\.com\//i.test(data.checkoutUrl))throw new Error("ToyyibPay did not return a valid checkout link.");
+      location.assign(data.checkoutUrl);
+    } catch(err){
+      const reason=err instanceof Error?err.message:"Unable to start checkout.";
+      setBillingError(reason);
+      setMessage(reason);
+    } finally{setBillingBusy(false);}
   }
   function download() {
     if(!portfolio)return;
@@ -339,7 +348,8 @@ export default function App() {
       <div className="eyebrow">FREE OR PREMIUM — YOU CHOOSE</div><h2 id="premium-title">Your portfolio.<br/>Your choice.</h2>
       <p className="access-intro">Publish your Digital CV once and use its personal link for free. Subscribe only if you need to make changes or download a PDF.</p>
       <div className="access-table-wrap"><table className="access-table"><thead><tr><th>Function</th><th>Free Account</th><th>Premium</th></tr></thead><tbody><tr><td>Publish Digital CV</td><td>✓</td><td>✓</td></tr><tr><td>Personal portfolio link</td><td>✓</td><td>✓</td></tr><tr><td>Share and public viewing</td><td>✓</td><td>✓</td></tr><tr><td>Keep portfolio online</td><td>✓</td><td>✓</td></tr><tr><td>Edit Digital CV content</td><td>—</td><td>✓</td></tr><tr><td>Update published Digital CV</td><td>—</td><td>✓</td></tr><tr><td>Save / Download A4 PDF</td><td>—</td><td>✓</td></tr><tr><td>Price</td><td>RM0</td><td>RM9.90 / 30 days</td></tr></tbody></table></div>
-      <button className="primary modal-submit" disabled={billingBusy} onClick={()=>{if(!account){setShowPremium(false);setAuthMode("login");}else void startPremium();}}>{billingBusy?"Preparing checkout…":account?"Get Premium — RM9.90":"Sign in to get Premium"}</button>
+      <button type="button" className="primary modal-submit" disabled={billingBusy} onClick={()=>{setBillingError("");if(!account){setShowPremium(false);setAuthMode("login");}else void startPremium();}}>{billingBusy?"Preparing checkout…":account?"Get Premium — RM9.90":"Sign in to get Premium"}</button>
+      {billingError&&<p className="billing-error" role="alert">{billingError}</p>}
       <button type="button" className="modal-switch" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);setMessage("Free account selected. Your published portfolio stays live and can be shared without a subscription.");}}>Continue with Free — no subscription</button>
       <p className="modal-note">Premium access begins after payment is verified and lasts 30 days.</p>
     </section></div>}
