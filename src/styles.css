@@ -217,3 +217,9 @@
   .live-contact{break-inside:avoid!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
   a{color:inherit!important;text-decoration:none!important}
 }
+
+/* Keep complete portfolio content units together when generating multi-page PDF. */
+.live-preview .live-preview-top,.live-preview .live-hero,.live-preview .live-stats>div,.live-preview .live-section-head,.live-preview .live-work-card,.live-preview .live-career-row,.live-preview .live-edu-grid,.live-preview .live-edu-grid>div,.live-preview .live-skill-cloud>span,.live-preview .live-contact,.live-preview .live-preview-foot{break-inside:avoid!important;page-break-inside:avoid!important}
+.live-preview .live-edu-grid{align-items:stretch}
+.live-preview .live-edu-grid>div{min-width:0;overflow-wrap:anywhere}
+@media print{.live-preview .live-edu-grid>div,.live-preview .live-skill-cloud>span{break-inside:avoid!important;page-break-inside:avoid!important}}
