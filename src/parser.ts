@@ -264,7 +264,7 @@ export async function readCV(file: File): Promise<string> {
         }
       } else columns.push(items);
       const readColumn = (column: typeof items) => {
-        const rows: { y: number; parts: { x: number; text: string }[] }[] = [];
+        const rows: { y: number; parts: { x: number; width: number; text: string }[] }[] = [];
         for (const item of column) {
           let row = rows.find(candidate => Math.abs(candidate.y - item.y) <= 2.5);
           if (!row) { row = { y: item.y, parts: [] }; rows.push(row); }
