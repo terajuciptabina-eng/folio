@@ -299,7 +299,9 @@ export default function App() {
     try{
       const slug=currentPortfolio.slug||currentPortfolio.name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
       const filename=(slug||"folio-digital-cv")+".pdf";
-      const blob=await createPortfolioPdf(currentPortfolio);
+      const preview=document.querySelector<HTMLElement>(".workspace .live-preview");
+      if(!preview)throw new Error("The Digital CV preview is not available for PDF export.");
+      const blob=await createPortfolioPdf(preview);
       if(!(blob instanceof Blob)||blob.type!=="application/pdf"||blob.size<500)throw new Error("The PDF document could not be generated. Please try again.");
       const pdfFile=new File([blob],filename,{type:"application/pdf"});
       if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[pdfFile]})){
