@@ -181,8 +181,8 @@ export default function App() {
     try {
       const [text, extractedPhoto, detectedName]=await Promise.all([readCV(file),extractCVPhoto(file),extractCVName(file)]);
       if(text.trim().length<80) throw new Error("We couldn't extract enough selectable text from this file.");
-      const data=parseCV(text);
-      if(detectedName){data.name=detectedName;data.slug=detectedName.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"my-portfolio";}
+      if(!detectedName) throw new Error("We couldn't confidently identify the CV owner's name from the document header. Please upload a CV with the candidate's name clearly shown at the top.");
+      const data=parseCV(text,detectedName);
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
       setMessage("Your portfolio is ready. Choose a design and review the sections before publishing.");
       window.setTimeout(()=>document.getElementById("portfolio-workspace")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
