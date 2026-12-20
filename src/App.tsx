@@ -19,14 +19,14 @@ async function buildSocialPreview(name:string,headline:string,summary:string,pho
   ctx.fillStyle="#c6f36b"; ctx.font="600 25px Arial"; ctx.fillText("FOLIO",76,86);
   ctx.fillStyle="#aab7ad"; ctx.font="16px Arial"; ctx.fillText("BY GOMOGIE  /  PROFESSIONAL PORTFOLIO",176,86);
   ctx.strokeStyle="rgba(255,255,255,.2)"; ctx.beginPath(); ctx.moveTo(76,112); ctx.lineTo(1124,112); ctx.stroke();
-  const photoX=790,photoY=145,photoW=334,photoH=405;
+  const photoX=805,photoY=178,photoW=300,photoH=300;
   if(photoUrl){
     const img=new Image(); img.src=photoUrl;
     await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(new Error("The profile photo could not be prepared for the share preview."));});
-    ctx.save(); ctx.beginPath(); ctx.roundRect(photoX,photoY,photoW,photoH,18); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.arc(photoX+photoW/2,photoY+photoH/2,photoW/2,0,Math.PI*2); ctx.clip();
     const scale=Math.max(photoW/img.width,photoH/img.height),w=img.width*scale,h=img.height*scale;
     ctx.drawImage(img,photoX+(photoW-w)/2,photoY+(photoH-h)/2,w,h); ctx.restore();
-    ctx.strokeStyle="rgba(198,243,107,.7)"; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(photoX,photoY,photoW,photoH,18); ctx.stroke();
+    ctx.strokeStyle="rgba(198,243,107,.7)"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(photoX+photoW/2,photoY+photoH/2,photoW/2,0,Math.PI*2); ctx.stroke();
   } else {
     ctx.fillStyle="#263d30"; ctx.beginPath(); ctx.roundRect(photoX,photoY,photoW,photoH,18); ctx.fill();
     ctx.fillStyle="#c6f36b"; ctx.font="700 100px Arial"; ctx.textAlign="center"; ctx.fillText(name.split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),photoX+photoW/2,photoY+230); ctx.textAlign="left";
