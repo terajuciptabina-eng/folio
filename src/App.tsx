@@ -180,9 +180,9 @@ export default function App() {
     setBusy(true);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
       const [text, extractedPhoto, detectedName]=await Promise.all([readCV(file),extractCVPhoto(file),extractCVName(file)]);
-      if(text.trim().length<80) throw new Error("We couldn't extract enough selectable text from this file.");
-      const data=parseCV(text);
-      if(detectedName){data.name=detectedName;data.slug=detectedName.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"my-portfolio";}
+      if(text.trim().length<80) throw new Error("CV ini kelihatan seperti PDF imbasan/gambar tanpa teks yang boleh dibaca. OCR diperlukan sebelum kandungan boleh diekstrak; tiada maklumat akan direka atau diterbitkan.");
+      if(!detectedName) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon jelas pada bahagian atas dokumen.");
+      const data=parseCV(text,detectedName);
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
       setMessage("Your portfolio is ready. Choose a design and review the sections before publishing.");
       window.setTimeout(()=>document.getElementById("portfolio-workspace")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
