@@ -179,8 +179,9 @@ export default function App() {
     if(!file)return;
     setBusy(true);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
-      const [text, extractedPhoto, detectedName]=await Promise.all([readCV(file),extractCVPhoto(file),extractCVName(file)]);
-      if(text.trim().length<80) throw new Error("CV ini kelihatan seperti PDF imbasan/gambar tanpa teks yang boleh dibaca. OCR diperlukan sebelum kandungan boleh diekstrak; tiada maklumat akan direka atau diterbitkan.");
+      const text=await readCV(file);
+      const [extractedPhoto, detectedName]=await Promise.all([extractCVPhoto(file),extractCVName(file,text)]);
+      if(text.replace(/\[\[FOLIO_[^\]]+\]\]/g,"").trim().length<80) throw new Error("Kandungan CV tidak dapat dibaca dengan jelas. Sila muat naik PDF atau DOCX yang lebih jelas.");
       if(!detectedName) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon jelas pada bahagian atas dokumen.");
       const data=parseCV(text,detectedName);
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
