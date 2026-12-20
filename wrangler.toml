@@ -13,3 +13,8 @@ bucket_name = "folio-uploads"
 
 [vars]
 PUBLIC_BASE_URL = "https://folio.hellogomogie.com"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
