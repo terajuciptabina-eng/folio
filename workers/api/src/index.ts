@@ -3,6 +3,9 @@ export interface Env {
   FILES: R2Bucket;
   ASSETS: Fetcher;
   PUBLIC_BASE_URL: string;
+  TOYYIBPAY_SECRET_KEY?: string;
+  TOYYIBPAY_CATEGORY_CODE?: string;
+  TOYYIBPAY_BASE_URL?: string;
 }
 const allowedOrigin = "https://folio.hellogomogie.com";
 const corsHeaders = (origin: string | null) => ({
@@ -14,6 +17,41 @@ const corsHeaders = (origin: string | null) => ({
 const json = (data: unknown, status = 200, origin: string | null = null) =>
   new Response(JSON.stringify(data), { status, headers: { ...corsHeaders(origin), "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" } });
 const slugify = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
+
+const encoder = new TextEncoder();
+const toHex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
+const sha256 = async (value: string) => toHex(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+const randomToken = (bytes = 32) => {
+  const value = crypto.getRandomValues(new Uint8Array(bytes));
+  return [...value].map(x => x.toString(16).padStart(2, "0")).join("");
+};
+async function passwordHash(password: string, salt: string) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations: 210000 }, key, 256);
+  return toHex(bits);
+}
+function cookieToken(req: Request) {
+  const cookies = req.headers.get("Cookie") || "";
+  const entry = cookies.split(";").map(x => x.trim()).find(x => x.startsWith("folio_session="));
+  return entry ? decodeURIComponent(entry.slice("folio_session=".length)) : "";
+}
+async function currentAccount(req: Request, env: Env) {
+  const token = cookieToken(req);
+  if (!token) return null;
+  const tokenHash = await sha256(token);
+  return env.DB.prepare("SELECT a.id,a.full_name,a.email,a.phone FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>CURRENT_TIMESTAMP")
+    .bind(tokenHash).first<{id:string;full_name:string;email:string;phone:string}>();
+}
+function sessionResponse(data: unknown, token: string | null, status = 200, origin: string | null = null) {
+  const headers = new Headers({ ...corsHeaders(origin), "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" });
+  if (token) headers.append("Set-Cookie", "folio_session=" + encodeURIComponent(token) + "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000");
+  if (token === "") headers.append("Set-Cookie", "folio_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
+  return new Response(JSON.stringify(data), { status, headers });
+}
+async function callbackHash(secret: string, status: string, orderId: string, refno: string) {
+  return toHex(await crypto.subtle.digest("MD5", encoder.encode(secret + status + orderId + refno + "ok")));
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const origin = req.headers.get("Origin");
@@ -24,6 +62,139 @@ export default {
     }
     const url = new URL(req.url), path = url.pathname;
     if (path === "/api/health" && req.method === "GET") return json({ ok: true, service: "folio-api" }, 200, origin);
+
+    if (path === "/api/auth/register" && req.method === "POST") {
+      if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
+      let body: { fullName?: string; email?: string; phone?: string; password?: string };
+      try { body = await req.json() as typeof body; } catch { return json({ error: "Invalid request." }, 400, origin); }
+      const fullName = String(body.fullName || "").trim().slice(0, 100);
+      const email = String(body.email || "").trim().toLowerCase();
+      const phone = String(body.phone || "").trim().slice(0, 30);
+      const password = String(body.password || "");
+      if (fullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length < 7 || password.length < 12 || password.length > 128) {
+        return json({ error: "Enter your name, a valid email, phone number and a password of at least 12 characters." }, 400, origin);
+      }
+      const salt = randomToken(16), hash = await passwordHash(password, salt), id = crypto.randomUUID();
+      try {
+        await env.DB.prepare("INSERT INTO accounts (id,full_name,email,phone,password_hash,password_salt) VALUES (?,?,?,?,?,?)")
+          .bind(id, fullName, email, phone, hash, salt).run();
+        const token = randomToken();
+        await env.DB.prepare("INSERT INTO sessions (id,account_id,token_hash,expires_at) VALUES (?,?,?,datetime('now','+30 days'))")
+          .bind(crypto.randomUUID(), id, await sha256(token)).run();
+        return sessionResponse({ account: { id, fullName, email, phone }, premium: false }, token, 201, origin);
+      } catch (error) {
+        if (/unique|constraint/i.test(error instanceof Error ? error.message : "")) return json({ error: "An account with this email already exists." }, 409, origin);
+        return json({ error: "Unable to create your account right now." }, 500, origin);
+      }
+    }
+    if (path === "/api/auth/login" && req.method === "POST") {
+      if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
+      let body: { email?: string; password?: string };
+      try { body = await req.json() as typeof body; } catch { return json({ error: "Invalid request." }, 400, origin); }
+      const email = String(body.email || "").trim().toLowerCase(), password = String(body.password || "");
+      const account = await env.DB.prepare("SELECT id,full_name,email,phone,password_hash,password_salt FROM accounts WHERE email=? COLLATE NOCASE")
+        .bind(email).first<{id:string;full_name:string;email:string;phone:string;password_hash:string;password_salt:string}>();
+      if (!account || !password || (await passwordHash(password, account.password_salt)) !== account.password_hash) {
+        return json({ error: "Email or password is incorrect." }, 401, origin);
+      }
+      const token = randomToken();
+      await env.DB.prepare("INSERT INTO sessions (id,account_id,token_hash,expires_at) VALUES (?,?,?,datetime('now','+30 days'))")
+        .bind(crypto.randomUUID(), account.id, await sha256(token)).run();
+      const sub = await env.DB.prepare("SELECT status,expires_at FROM subscriptions WHERE account_id=?").bind(account.id).first<{status:string;expires_at:string|null}>();
+      const premium = Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now());
+      return sessionResponse({ account: { id: account.id, fullName: account.full_name, email: account.email, phone: account.phone }, premium, subscription: sub || null }, token, 200, origin);
+    }
+    if (path === "/api/auth/logout" && req.method === "POST") {
+      const token = cookieToken(req);
+      if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256(token)).run();
+      return sessionResponse({ ok: true }, "", 200, origin);
+    }
+    if (path === "/api/auth/me" && req.method === "GET") {
+      const account = await currentAccount(req, env);
+      if (!account) return json({ account: null, premium: false }, 200, origin);
+      const sub = await env.DB.prepare("SELECT status,starts_at,expires_at FROM subscriptions WHERE account_id=?").bind(account.id).first<{status:string;starts_at:string|null;expires_at:string|null}>();
+      const premium = Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now());
+      return json({ account: { id: account.id, fullName: account.full_name, email: account.email, phone: account.phone }, premium, subscription: sub || null }, 200, origin);
+    }
+    if (path === "/api/billing/create" && req.method === "POST") {
+      if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
+      const account = await currentAccount(req, env);
+      if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
+      if (!env.TOYYIBPAY_SECRET_KEY || !env.TOYYIBPAY_CATEGORY_CODE) return json({ error: "ToyyibPay is not configured. Add the server-side gateway secrets before enabling checkout." }, 503, origin);
+      const orderId = "FOLIO-" + crypto.randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase();
+      await env.DB.prepare("INSERT INTO payments (id,account_id,order_id,amount_sen,status) VALUES (?,?,?,?, 'pending')")
+        .bind(crypto.randomUUID(), account.id, orderId, 990).run();
+      try {
+        const base = (env.TOYYIBPAY_BASE_URL || "https://dev.toyyibpay.com").replace(/\/$/, "");
+        const form = new URLSearchParams({
+          userSecretKey: env.TOYYIBPAY_SECRET_KEY,
+          categoryCode: env.TOYYIBPAY_CATEGORY_CODE,
+          billName: "Folio Premium 30 Days",
+          billDescription: "Folio Premium subscription for 30 days",
+          billPriceSetting: "1",
+          billPayorInfo: "1",
+          billAmount: "990",
+          billReturnUrl: env.PUBLIC_BASE_URL + "/?payment=return",
+          billCallbackUrl: env.PUBLIC_BASE_URL + "/api/billing/callback",
+          billExternalReferenceNo: orderId,
+          billTo: account.full_name,
+          billEmail: account.email,
+          billPhone: account.phone
+        });
+        const response = await fetch(base + "/index.php/api/createBill", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form });
+        const raw = await response.text();
+        let result: Array<{BillCode?:string}> = [];
+        try { result = JSON.parse(raw) as typeof result; } catch { throw new Error("ToyyibPay returned an invalid bill response."); }
+        const billCode = result[0]?.BillCode;
+        if (!response.ok || !billCode) throw new Error("ToyyibPay could not create the payment bill.");
+        await env.DB.prepare("UPDATE payments SET bill_code=?,updated_at=CURRENT_TIMESTAMP WHERE order_id=?").bind(billCode, orderId).run();
+        return json({ checkoutUrl: base + "/" + encodeURIComponent(billCode), orderId, amount: "RM9.90", durationDays: 30 }, 200, origin);
+      } catch {
+        await env.DB.prepare("UPDATE payments SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE order_id=? AND status='pending'").bind(orderId).run();
+        return json({ error: "Unable to create a ToyyibPay bill. Please try again." }, 502, origin);
+      }
+    }
+    if (path === "/api/billing/callback" && req.method === "POST") {
+      if (!env.TOYYIBPAY_SECRET_KEY) return new Response("Gateway not configured", { status: 503 });
+      const form = await req.formData();
+      const status = String(form.get("status") || ""), orderId = String(form.get("order_id") || "");
+      const refno = String(form.get("refno") || ""), billCode = String(form.get("billcode") || "");
+      const receivedHash = String(form.get("hash") || "");
+      if (!/^[123]$/.test(status) || !orderId || !refno || !billCode) return new Response("Invalid callback", { status: 400 });
+      const expected = await callbackHash(env.TOYYIBPAY_SECRET_KEY, status, orderId, refno);
+      if (receivedHash.length !== expected.length || !crypto.subtle.timingSafeEqual) {
+        if (receivedHash !== expected) return new Response("Invalid signature", { status: 403 });
+      } else {
+        const a = encoder.encode(receivedHash), b = encoder.encode(expected);
+        let diff = 0; for (let i=0;i<a.length;i++) diff |= a[i] ^ b[i];
+        if (diff !== 0) return new Response("Invalid signature", { status: 403 });
+      }
+      const payment = await env.DB.prepare("SELECT id,account_id,amount_sen,status,bill_code FROM payments WHERE order_id=?")
+        .bind(orderId).first<{id:string;account_id:string;amount_sen:number;status:string;bill_code:string|null}>();
+      if (!payment || payment.bill_code !== billCode) return new Response("Payment reference not found", { status: 404 });
+      if (status !== "1" || payment.status === "paid") return new Response("OK", { status: 200 });
+      const base = (env.TOYYIBPAY_BASE_URL || "https://dev.toyyibpay.com").replace(/\/$/, "");
+      const verifyForm = new URLSearchParams({ userSecretKey: env.TOYYIBPAY_SECRET_KEY, billCode });
+      const verifyResponse = await fetch(base + "/index.php/api/getBillTransactions", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: verifyForm });
+      if (!verifyResponse.ok) return new Response("Verification unavailable", { status: 502 });
+      const transactions = await verifyResponse.json() as Array<{billpaymentStatus?:string;billpaymentAmount?:string;billpaymentInvoiceNo?:string;billExternalReferenceNo?:string}>;
+      const verified = Array.isArray(transactions) && transactions.some(t =>
+        t.billpaymentStatus === "1" && Number(t.billpaymentAmount).toFixed(2) === "9.90" &&
+        (!t.billExternalReferenceNo || t.billExternalReferenceNo === orderId) &&
+        (!t.billpaymentInvoiceNo || t.billpaymentInvoiceNo === refno)
+      );
+      if (!verified) return new Response("Payment not verified", { status: 403 });
+      const changed = await env.DB.prepare("UPDATE payments SET status='paid',transaction_ref=?,paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
+        .bind(refno, payment.id).run();
+      if ((changed.meta?.changes || 0) > 0) {
+        await env.DB.prepare("INSERT INTO subscriptions (account_id,status,starts_at,expires_at,updated_at) VALUES (?,'active',CURRENT_TIMESTAMP,datetime('now','+30 days'),CURRENT_TIMESTAMP) ON CONFLICT(account_id) DO UPDATE SET status='active',starts_at=CASE WHEN subscriptions.expires_at>CURRENT_TIMESTAMP THEN subscriptions.starts_at ELSE CURRENT_TIMESTAMP END,expires_at=datetime(CASE WHEN subscriptions.expires_at>CURRENT_TIMESTAMP THEN subscriptions.expires_at ELSE CURRENT_TIMESTAMP END,'+30 days'),updated_at=CURRENT_TIMESTAMP")
+          .bind(payment.account_id).run();
+      }
+      return new Response("OK", { status: 200 });
+    }
+    if (path === "/api/billing/return" && req.method === "GET") {
+      return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=return", 302);
+    }
     if (path === "/api/portfolio" && req.method === "POST") {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       const declaredLength = Number(req.headers.get("Content-Length") || 0);
