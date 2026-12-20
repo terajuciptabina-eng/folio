@@ -360,7 +360,7 @@ export default function App() {
       </div>}
       <div className="auto-template-note"><Check size={15}/> Recommended design: <strong>{selected.name}</strong>. You can preview and choose another design below.</div>
       <section className="template-picker" aria-labelledby="template-picker-title">
-        <div className="template-picker-head"><div><span className="eyebrow">YOUR DESIGN</span><h3 id="template-picker-title">Choose your portfolio template</h3><p>Your CV content stays the same. Only the visual design changes.</p></div><span className="template-current">Selected: {selected.name}</span></div>
+        <div className="template-picker-head"><div><span className="eyebrow">YOUR DESIGN</span><h3 id="template-picker-title">Choose your portfolio template</h3><p>Your CV content stays the same. Only the visual design changes. Folio will publish automatically after a short preview window.</p></div><span className="template-current">Selected: {selected.name}</span></div>
         <div className="template-options">
           {templates.map(option=><button type="button" key={option.id} className={"template-option "+(template===option.id?"is-selected":"")} aria-pressed={template===option.id} onClick={()=>setTemplate(option.id)}>
             <span className={"template-swatch swatch-"+option.id} aria-hidden="true"><i/><i/><i/></span>
