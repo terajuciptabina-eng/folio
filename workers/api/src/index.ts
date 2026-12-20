@@ -194,6 +194,10 @@ export default {
       const payment = await env.DB.prepare("SELECT id,account_id,amount_sen,status,bill_code FROM payments WHERE order_id=?")
         .bind(orderId).first<{id:string;account_id:string;amount_sen:number;status:string;bill_code:string|null}>();
       if (!payment || payment.bill_code !== billCode) return new Response("Payment reference not found", { status: 404 });
+      if (status === "3") {
+        await env.DB.prepare("UPDATE payments SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(payment.id).run();
+        return new Response("OK", { status: 200 });
+      }
       if (status !== "1" || payment.status === "paid") return new Response("OK", { status: 200 });
       const base = (env.TOYYIBPAY_BASE_URL || "https://dev.toyyibpay.com").replace(/\/$/, "");
       const verifyForm = new URLSearchParams({ userSecretKey: env.TOYYIBPAY_SECRET_KEY, billCode });
