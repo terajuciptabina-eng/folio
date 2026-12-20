@@ -6,6 +6,8 @@ export interface Env {
   ASSETS: Fetcher;
   PUBLIC_BASE_URL: string;
   TOYYIBPAY_MODE?: string;
+  TOYYIBPAY_SECRET_KEY?: string;
+  TOYYIBPAY_CATEGORY_CODE?: string;
   TOYYIBPAY_SANDBOX_SECRET_KEY?: string;
   TOYYIBPAY_SANDBOX_CATEGORY_CODE?: string;
   TOYYIBPAY_LIVE_SECRET_KEY?: string;
@@ -240,16 +242,30 @@ function md5Hex(input: string) {
 function callbackHash(secret: string, status: string, orderId: string, refno: string) {
   return md5Hex(secret + status + orderId + refno + "ok");
 }
+function normalizeToyyibPayMode(value: string | undefined) {
+  const mode = String(value || "").trim().toLowerCase();
+  if (mode === "sandbox") return "sandbox";
+  if (mode === "live" || mode === "production") return "live";
+  return "";
+}
+function resolveToyyibPayConfig(env: Env, mode: "sandbox" | "live") {
+  const sandbox = mode === "sandbox";
+  const prefixedSecret = sandbox ? env.TOYYIBPAY_SANDBOX_SECRET_KEY : env.TOYYIBPAY_LIVE_SECRET_KEY;
+  const prefixedCategory = sandbox ? env.TOYYIBPAY_SANDBOX_CATEGORY_CODE : env.TOYYIBPAY_LIVE_CATEGORY_CODE;
+  // Match Ilmu365's backwards-compatible generic secret support, but only
+  // when TOYYIBPAY_MODE explicitly identifies the same environment.
+  const legacyMode = normalizeToyyibPayMode(env.TOYYIBPAY_MODE);
+  const allowLegacy = legacyMode === mode;
+  const secretKey = String(prefixedSecret || (allowLegacy ? env.TOYYIBPAY_SECRET_KEY : "") || "").trim();
+  const categoryCode = String(prefixedCategory || (allowLegacy ? env.TOYYIBPAY_CATEGORY_CODE : "") || "").trim();
+  const baseUrl = sandbox ? "https://dev.toyyibpay.com" : "https://toyyibpay.com";
+  return { mode, secretKey, categoryCode, baseUrl };
+}
 async function toyyibPayConfig(env: Env) {
   const saved = await env.DB.prepare("SELECT setting_value FROM admin_settings WHERE setting_key=?").bind("toyyibpay_mode").first<{setting_value:string}>().catch(()=>null);
-  const mode = (saved?.setting_value || env.TOYYIBPAY_MODE || "sandbox").toLowerCase();
-  if (mode !== "sandbox" && mode !== "live") throw new Error("Invalid ToyyibPay mode.");
-  const secretKey = mode === "live" ? env.TOYYIBPAY_LIVE_SECRET_KEY : env.TOYYIBPAY_SANDBOX_SECRET_KEY;
-  const categoryCode = mode === "live" ? env.TOYYIBPAY_LIVE_CATEGORY_CODE : env.TOYYIBPAY_SANDBOX_CATEGORY_CODE;
-  // ToyyibPay uses separate endpoints for Sandbox and Live. Never let a
-  // global Sandbox URL override the endpoint selected by the active mode.
-  const baseUrl = mode === "live" ? "https://toyyibpay.com" : "https://dev.toyyibpay.com";
-  return { mode, secretKey, categoryCode, baseUrl };
+  const mode = normalizeToyyibPayMode(saved?.setting_value || env.TOYYIBPAY_MODE || "sandbox");
+  if (!mode) throw new Error("Invalid ToyyibPay mode.");
+  return resolveToyyibPayConfig(env, mode);
 }
 
 export default {
@@ -281,24 +297,25 @@ export default {
       }
       if (path === "/api/admin/payment-mode" && req.method === "GET") {
         const config=await toyyibPayConfig(env);
+        const sandbox=resolveToyyibPayConfig(env,"sandbox");
+        const live=resolveToyyibPayConfig(env,"live");
         return json({
           mode:config.mode,
           baseUrl:config.baseUrl,
-          sandboxConfigured:Boolean(env.TOYYIBPAY_SANDBOX_SECRET_KEY?.trim()&&env.TOYYIBPAY_SANDBOX_CATEGORY_CODE?.trim()),
-          sandboxSecretConfigured:Boolean(env.TOYYIBPAY_SANDBOX_SECRET_KEY?.trim()),
-          sandboxCategoryConfigured:Boolean(env.TOYYIBPAY_SANDBOX_CATEGORY_CODE?.trim()),
-          liveConfigured:Boolean(env.TOYYIBPAY_LIVE_SECRET_KEY?.trim()&&env.TOYYIBPAY_LIVE_CATEGORY_CODE?.trim()),
-          liveSecretConfigured:Boolean(env.TOYYIBPAY_LIVE_SECRET_KEY?.trim()),
-          liveCategoryConfigured:Boolean(env.TOYYIBPAY_LIVE_CATEGORY_CODE?.trim())
+          sandboxConfigured:Boolean(sandbox.secretKey&&sandbox.categoryCode),
+          sandboxSecretConfigured:Boolean(sandbox.secretKey),
+          sandboxCategoryConfigured:Boolean(sandbox.categoryCode),
+          liveConfigured:Boolean(live.secretKey&&live.categoryCode),
+          liveSecretConfigured:Boolean(live.secretKey),
+          liveCategoryConfigured:Boolean(live.categoryCode)
         },200,origin);
       }
       if (path === "/api/admin/payment-mode" && req.method === "PUT") {
         let body:{mode?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
         const mode=String(body.mode||"").toLowerCase();
         if(mode!=="sandbox"&&mode!=="live")return json({error:"Choose Sandbox or Live."},400,origin);
-        const secret=mode==="live"?env.TOYYIBPAY_LIVE_SECRET_KEY:env.TOYYIBPAY_SANDBOX_SECRET_KEY;
-        const category=mode==="live"?env.TOYYIBPAY_LIVE_CATEGORY_CODE:env.TOYYIBPAY_SANDBOX_CATEGORY_CODE;
-        if(!secret||!category)return json({error:"The selected environment is missing its Cloudflare Worker secret or category code."},409,origin);
+        const selected=resolveToyyibPayConfig(env,mode);
+        if(!selected.secretKey||!selected.categoryCode)return json({error:"The selected environment is missing its Cloudflare Worker secret or category code."},409,origin);
         const pending=await env.DB.prepare("SELECT COUNT(*) AS total FROM payments WHERE status='pending'").first<{total:number}>();
         if((pending?.total||0)>0)return json({error:"Cannot change payment environment while there are pending transactions. Wait for them to complete or fail, then try again."},409,origin);
         const previous=await toyyibPayConfig(env);
