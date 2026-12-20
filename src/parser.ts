@@ -7,8 +7,8 @@ const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 // words while joining the letters inside each word.
 export const normalizeHeaderNameSpacing = (value: string) => {
   const raw = value.trim();
-  if (!/(?:^|\\s)(?:\\p{L}\\s+){2,}\\p{L}/u.test(raw)) return clean(raw);
-  return raw.split(/\\s{2,}/).map(part => part.replace(/\\s+/g, "")).filter(Boolean).join(" ");
+  if (!/(?:^|\s)(?:\p{L}\s+){2,}\p{L}/u.test(raw)) return clean(raw);
+  return raw.split(/\\s{2,}/).map(part => part.replace(/\s+/g, "")).filter(Boolean).join(" ");
 };
 
 const isContact = (s: string) => /@|linkedin\.com|\+?\d[\d\s().-]{7,}\d/i.test(s);
@@ -97,7 +97,7 @@ const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|a
 
 function parseExperience(lines: string[]): Portfolio["experience"] {
   const records: Portfolio["experience"] = [];
-  const currentPositionPattern = /\\bcurrent position\\b/i;
+  const currentPositionPattern = /\bcurrent position\b/i;
   const isExperienceMarker = (line: string) => dateRange.test(line) || currentPositionPattern.test(clean(line));
   for (let i = 0; i < lines.length && records.length < 30; i++) {
     const line = clean(lines[i]);
@@ -106,7 +106,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
     if (!match && !currentMatch) continue;
     const dates = match ? match[0].trim() : "Current position";
     const markerIndex = match ? match.index : currentMatch!.index;
-    const companyOnDateLine = clean(line.slice(0, markerIndex).replace(/[|,;–—-]+$/g, ""));
+    const companyOnDateLine = clean(line.slice(0, markerIndex)).replace(/[|,;–—-]+$/g, "");
     const previous = i > 0 ? clean(lines[i - 1]) : "";
     const previousTwo = i > 1 ? clean(lines[i - 2]) : "";
     const next = i + 1 < lines.length ? clean(lines[i + 1]) : "";
