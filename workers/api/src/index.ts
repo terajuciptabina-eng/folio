@@ -395,8 +395,8 @@ export default {
         const form = new URLSearchParams({
           userSecretKey: env.TOYYIBPAY_SECRET_KEY,
           categoryCode: env.TOYYIBPAY_CATEGORY_CODE,
-          billName: "Folio Premium 30 Days",
-          billDescription: "Folio Premium subscription for 30 days",
+          billName: "Folio Subscription 30 Days",
+          billDescription: "Folio subscription for 30 days",
           billPriceSetting: "1",
           billPayorInfo: "1",
           billAmount: "990",
@@ -480,10 +480,10 @@ export default {
         const existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
           .first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
         if (existing) {
-          if (!account) return json({ error: "Sign in and activate Folio Premium to edit a published portfolio." }, 401, origin);
+          if (!account) return json({ error: "Sign in and subscribe to edit a published portfolio." }, 401, origin);
           const activeSubscription = await env.DB.prepare("SELECT expires_at FROM subscriptions WHERE account_id=? AND status='active' AND expires_at>CURRENT_TIMESTAMP")
             .bind(account.id).first<{expires_at:string}>();
-          if (!activeSubscription) return json({ error: "Folio Premium is required to update a published portfolio." }, 403, origin);
+          if (!activeSubscription) return json({ error: "An active Folio subscription is required to update a published portfolio." }, 403, origin);
           if (existing.account_id && existing.account_id !== account.id) {
             return json({ error: "This portfolio belongs to another account." }, 403, origin);
           }
