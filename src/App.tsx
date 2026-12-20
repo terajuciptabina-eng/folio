@@ -322,18 +322,30 @@ export default function App() {
       }
       if(!win.html2pdf)throw new Error("The PDF export engine did not initialise.");
       await document.fonts.ready;
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+      const previewWidth=Math.max(280,Math.round(target.getBoundingClientRect().width));
+      const previewHeight=Math.max(target.scrollHeight,target.offsetHeight);
+      const viewportWidth=Math.max(320,window.innerWidth);
       exportHost=document.createElement("div");
-      exportHost.style.cssText="position:fixed;left:-12000px;top:0;width:794px;z-index:-1;background:#fff;pointer-events:none;";
+      exportHost.style.cssText=`position:fixed;left:-12000px;top:0;width:${previewWidth}px;z-index:-1;background:transparent;pointer-events:none;`;
       const clone=target.cloneNode(true) as HTMLElement;
-      clone.style.cssText+=";width:794px;max-width:794px;min-width:794px;margin:0;border-radius:0;box-shadow:none;";
-      exportHost.appendChild(clone);document.body.appendChild(exportHost);
+      // Export the exact responsive layout currently rendered in the workspace.
+      // Do not force desktop width or rebuild the education/work grids.
+      clone.style.width=previewWidth+"px";
+      clone.style.maxWidth=previewWidth+"px";
+      clone.style.minWidth=previewWidth+"px";
+      clone.style.margin="0";
+      clone.style.boxShadow="none";
+      clone.style.minHeight="0";
+      exportHost.appendChild(clone);
+      document.body.appendChild(exportHost);
       await Promise.all(Array.from(clone.querySelectorAll("img")).map(img=>img.decode().catch(()=>undefined)));
-      // Use html2canvas's standards-based renderer instead of SVG foreignObject.
-      // Rasterise Creative's root radial gradient to retain its original appearance.
+      // html2canvas cannot reliably paint the Creative root radial gradient;
+      // rasterise only that background while retaining the preview's dimensions.
       if(clone.classList.contains("template-creative")){
         const backgroundCanvas=document.createElement("canvas");
-        backgroundCanvas.width=794;
-        backgroundCanvas.height=Math.max(clone.scrollHeight,clone.offsetHeight,1123);
+        backgroundCanvas.width=previewWidth;
+        backgroundCanvas.height=Math.max(previewHeight,1);
         const context=backgroundCanvas.getContext("2d");
         if(!context)throw new Error("Unable to prepare the Creative template background.");
         context.fillStyle="#211329";
@@ -350,41 +362,6 @@ export default function App() {
         clone.style.backgroundSize="100% 100%";
         clone.style.backgroundRepeat="no-repeat";
       }
-      const wrapGridRows=(selector:string)=>{
-        clone.querySelectorAll(selector).forEach(grid=>{
-          const children=Array.from(grid.children);
-          if(children.length<2)return;
-          const fragment=document.createDocumentFragment();
-          for(let i=0;i<children.length;i+=2){
-            const row=document.createElement("div");
-            row.className="pdf-grid-row";
-            row.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px;break-inside:avoid;page-break-inside:avoid;";
-            row.appendChild(children[i] as Node);
-            if(children[i+1])row.appendChild(children[i+1] as Node);
-            fragment.appendChild(row);
-          }
-          grid.replaceChildren(fragment);
-        });
-      };
-      const educationGrid=clone.querySelector(".live-edu-grid") as HTMLElement|null;
-      if(educationGrid){
-        educationGrid.style.alignItems="start";
-        educationGrid.querySelectorAll(":scope > div").forEach(card=>{(card as HTMLElement).style.alignSelf="start";});
-      }
-      wrapGridRows(".live-edu-grid");
-      wrapGridRows(".live-work-grid");
-      const pageHeightPx=794*297/210;
-      const cloneTop=clone.getBoundingClientRect().top;
-      clone.querySelectorAll(".pdf-grid-row").forEach(row=>{
-        const rect=row.getBoundingClientRect();
-        const top=rect.top-cloneTop;
-        const bottom=top+rect.height;
-        const nextPage=(Math.floor(top/pageHeightPx)+1)*pageHeightPx;
-        if(bottom>nextPage && rect.height<pageHeightPx){
-          (row as HTMLElement).style.breakBefore="page";
-          (row as HTMLElement).style.pageBreakBefore="always";
-        }
-      });
       const computedBg=getComputedStyle(clone).backgroundColor;
       // Do not round the clone to a whole A4 page: that creates an artificial trailing blank page.
       clone.style.minHeight="0";
@@ -394,9 +371,9 @@ export default function App() {
       const blob:Blob=await win.html2pdf().set({
         margin:0,filename,
         image:{type:"jpeg",quality:0.98},
-        html2canvas:{scale:1.4,useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
+        html2canvas:{scale:2,useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:viewportWidth,windowHeight:window.innerHeight,scrollX:0,scrollY:0,logging:false},
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
-        pagebreak:{mode:["css","legacy"],avoid:[".pdf-grid-row",".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
+        pagebreak:{mode:["css","legacy"],avoid:[".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
       }).from(clone).outputPdf("blob");
       objectUrl=URL.createObjectURL(blob);
       if(isAppleMobile&&pdfWindow){
