@@ -872,7 +872,7 @@ export default {
         const data = JSON.parse(row.content) as {
           name?: string; photoUrl?: string; socialImage?: string; headline?: string; summary?: string; email?: string; phone?: string; location?: string; website?: string; linkedin?: string;
           template?: string; skills?: string[]; experience?: { role?: string; company?: string; dates?: string; description?: string }[];
-          projects?: { name?: string; description?: string }[]; education?: string[];
+          projects?: { name?: string; description?: string }[]; education?: string[]; courses?: string[];
         };
         const templateId = ["executive","creative","developer","professional"].includes(String(data.template)) ? String(data.template) : "professional";
         const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" }[c]!));
@@ -882,6 +882,7 @@ export default {
         const experience = Array.isArray(data.experience) ? data.experience : [];
         const skills = Array.isArray(data.skills) ? data.skills : [];
         const education = Array.isArray(data.education) ? data.education : [];
+        const courses = Array.isArray(data.courses) ? data.courses : [];
         const initials = String(data.name || row.name).split(/\s+/).map(x => x[0]).slice(0,2).join("").toUpperCase();
         const parsedHeadline = String(data.headline || "").replace(/^[•●▪◦‣*\s]+/, "").replace(/[&,:;–—-]+\s*$/, "").trim();
         const heroHeadline = parsedHeadline && !/^(professional portfolio|professional profile)$/i.test(parsedHeadline)
@@ -922,6 +923,7 @@ export default {
         ${experience.length?`<section class="section" id="career"><div class="section-head"><div><div class="eyebrow">02 / THE JOURNEY</div><h2>Experience<br>that moves.</h2></div><p>Professional milestones, roles and the people and teams behind the work.</p></div><div class="career-list">${careerMarkup}</div></section>`:""}
         ${skills.length?`<section class="section" id="expertise"><div class="section-head"><div><div class="eyebrow">03 / EXPERTISE</div><h2>What I bring<br>to the table.</h2></div></div><div class="skill-cloud">${list(skills,x=>`<span>${esc(x)}</span>`)}</div></section>`:""}
         ${education.length?`<section class="section"><div class="section-head"><div><div class="eyebrow">04 / BACKGROUND</div><h2>Learning never<br>stands still.</h2></div></div><div class="edu-grid">${list(education,x=>`<div class="edu">${esc(x)}</div>`)}</div></section>`:""}
+        ${courses.length?`<section class="section"><div class="section-head"><div><div class="eyebrow">05 / PROFESSIONAL DEVELOPMENT</div><h2>Always learning.</h2></div></div><div class="skill-cloud">${list(courses,x=>`<span>${esc(x)}</span>`)}</div></section>`:""}
         <section class="section" id="contact"><div class="contact-panel"><div><div class="eyebrow" style="color:#243c26">HAVE A PROJECT / AN OPPORTUNITY?</div><h2>Let's make<br>what's next.</h2><div class="contact-links">${data.email?`<a href="mailto:${esc(data.email)}">Email ↗</a>`:""}${data.phone?`<a href="tel:${esc(data.phone.replace(/[^+\d]/g,""))}">Call ↗</a>`:""}${data.linkedin?`<a href="https://${esc(data.linkedin.replace(/^https?:\/\//,""))}" target="_blank" rel="noopener">LinkedIn ↗</a>`:""}${data.website?`<a href="https://${esc(data.website.replace(/^https?:\/\//,""))}" target="_blank" rel="noopener">Website ↗</a>`:""}</div></div><p>Open to meaningful conversations, new collaborations and opportunities to create something valuable.</p></div></section></main><footer class="footer"><span>© ${new Date().getFullYear()} ${title}</span><span>CRAFTED WITH FOLIO BY GOMOGIE</span><a href="#top">BACK TO TOP ↑</a></footer></div></body></html>`;
         return new Response(req.method === "HEAD" ? null : html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
       } catch {

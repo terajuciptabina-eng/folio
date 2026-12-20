@@ -7,10 +7,11 @@ const slugify = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0
 const headingAliases: Record<string, string[]> = {
   summary: ["summary", "professional summary", "profile", "professional profile", "about me", "career profile", "executive summary", "objective", "career objective"],
   experience: ["experience", "work experience", "professional experience", "employment history", "career history", "work history", "professional background", "employment experience"],
-  skills: ["skills", "key skills", "core skills", "technical skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency"],
-  education: ["education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications"],
+  skills: ["skills", "key skills", "core skills", "technical skills", "technical skill", "personal skill", "personal skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency"],
+  education: ["education", "previous education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications"],
   projects: ["projects", "selected projects", "project experience", "selected project experience", "portfolio", "key projects"],
-  certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials", "training", "courses"],
+  certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials"],
+  courses: ["courses attended", "courses", "workshops", "professional development"],
   languages: ["languages", "language proficiency"]
 };
 const normalHeading = (s: string) => clean(s).toLowerCase().replace(/[:|•·]/g, "").replace(/\s+/g, " ").trim();
@@ -62,36 +63,39 @@ const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|a
 function parseExperience(lines: string[]): Portfolio["experience"] {
   const records: Portfolio["experience"] = [];
   for (let i = 0; i < lines.length && records.length < 20; i++) {
-    if (!isDateLine(lines[i])) continue;
+    const match = dateRange.exec(lines[i]);
+    if (!match) continue;
+    const date = match[0].trim();
+    const employerOnDateLine = clean(lines[i].slice(0, match.index).replace(/[|,;–—-]+$/g, ""));
+    let role = "", company = employerOnDateLine;
     const before: string[] = [];
-    for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
-      if (isDateLine(lines[j]) || isLikelyHeading(lines[j]) || isBullet(lines[j])) break;
+    for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
+      if (dateRange.test(lines[j]) || isLikelyHeading(lines[j]) || isBullet(lines[j])) break;
       before.unshift(lines[j]);
       if (before.length >= 2) break;
     }
-    let role = "", company = "";
     if (before.length >= 2) {
       const first = before[before.length - 2], second = before[before.length - 1];
-      if (looksLikeRole(first) || !looksLikeRole(second)) { role = first; company = second; }
-      else { company = first; role = second; }
+      if (looksLikeRole(first) || !looksLikeRole(second)) { role = first; company ||= second; }
+      else { company ||= first; role = second; }
     } else if (before.length === 1) role = before[0];
     const details: string[] = [];
     let nextDate = i + 1;
-    while (nextDate < lines.length && !isDateLine(lines[nextDate]) && !isLikelyHeading(lines[nextDate])) nextDate++;
+    while (nextDate < lines.length && !dateRange.test(lines[nextDate]) && !isLikelyHeading(lines[nextDate])) nextDate++;
     let detailEnd = nextDate;
-    // In common CV layouts, the next role and employer are printed immediately before its date.
-    if (nextDate < lines.length && nextDate - (i + 1) >= 3) {
+    if (nextDate < lines.length && nextDate - (i + 1) >= 2) {
       const possibleRole = lines[nextDate - 2], possibleEmployer = lines[nextDate - 1];
-      if (!isBullet(possibleRole) && !isBullet(possibleEmployer) && possibleRole.length < 90 && possibleEmployer.length < 110) detailEnd -= 2;
+      if (!isBullet(possibleRole) && !isBullet(possibleEmployer) &&
+          possibleRole.length < 100 && possibleEmployer.length < 130 &&
+          (looksLikeRole(possibleRole) || possibleEmployer.includes("|"))) detailEnd -= 2;
     }
     for (let j = i + 1; j < detailEnd; j++) {
-      const rawItem = lines[j];
-      const item = stripBullet(rawItem);
-      if (item.length <= 18 || isContact(item)) continue;
+      const rawItem = lines[j], item = stripBullet(rawItem);
+      if (item.length <= 12 || isContact(item)) continue;
       if (isBullet(rawItem) || !details.length) details.push(item);
       else details[details.length - 1] += " " + item;
     }
-    if (role || company) records.push({ role: role || company, company: company || "", dates: lines[i], description: details.join(" • ").slice(0, 1200) });
+    if (role || company) records.push({ role: role || company, company: company || "", dates: date, description: details.join(" • ").slice(0, 1200) });
   }
   return records;
 }
@@ -116,12 +120,21 @@ export function parseCV(text: string): Portfolio {
     .join(" ")
     .replace(/\b(BINTI|BIN)([A-Z]{3,})\b/gi, "$1 $2");
   const normalizedLines = rawLines.map(normalizeSpacedCaps);
-  const nameIndex = normalizedLines.findIndex(l => /\b(BIN|BINTI)\b/i.test(l) && /^[A-Z][A-Z .'-]{4,}$/i.test(l));
-  const preceding = nameIndex > 0 ? normalizedLines[nameIndex - 1] : "";
-  const nameCandidates = normalizedLines.filter(l => /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) && l.split(/\s+/).length >= 2 && l.length <= 70 && !isLikelyHeading(l));
-  const joined = nameIndex >= 0 && /^[A-Z][A-Z .'-]{4,}$/.test(preceding) ? preceding + " " + normalizedLines[nameIndex] : "";
-  const rawName = clean(joined || nameCandidates[0] || normalizedLines.find(l => l.length <= 55 && !isContact(l) && !isLikelyHeading(l)) || "Your Name");
-  const name = rawName.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (_match, separator, letter) => separator + letter.toUpperCase());
+  // Malay CVs commonly use "BT" as an abbreviation for "Binti".
+  // Prefer an explicit personal-name line over uppercase section headings such as COURSES ATTENDED.
+  const explicitName = normalizedLines.find(l =>
+    /\\b(?:BIN|BINTI|BT)\\b/i.test(l) &&
+    /^[A-Z][A-Z .'-]{4,}$/i.test(l) &&
+    l.split(/\\s+/).length >= 3 && l.length <= 70
+  ) || "";
+  const nameCandidates = normalizedLines.filter(l =>
+    /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) &&
+    l.split(/\\s+/).length >= 2 && l.length <= 70 &&
+    !isLikelyHeading(l) && !/^(WORK EXPERIENCE|COURSES ATTENDED|PERSONAL SKILL|TECHNICAL SKILL|CONTACT|REFERENCE|ACHIEVEMENTS)$/i.test(l)
+  );
+  const rawName = clean(explicitName || nameCandidates[0] ||
+    normalizedLines.find(l => l.length <= 55 && !isContact(l) && !isLikelyHeading(l)) || "Your Name");
+  const name = rawName.toLowerCase().replace(/(^|[\\s'-])([a-z])/g, (_match, separator, letter) => separator + letter.toUpperCase());
 
   // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
   const headlineCandidates = lines.filter(l =>
@@ -132,7 +145,8 @@ export function parseCV(text: string): Portfolio {
     /\\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\\b/i.test(l)
   );
   const summarySource = (sections.summary || []).join(" ");
-  const headline = headlineCandidates[0] ||
+  const roleHeadline = lines.find(l => /^QUANTITY SURVEYOR$/i.test(l.trim())) || lines.find(l => /\b(SOFTWARE ENGINEER|SOFTWARE DEVELOPER|ARCHITECT|CIVIL ENGINEER|PROJECT MANAGER|ACCOUNTANT|TEACHER|LECTURER|NURSE)\b/i.test(l) && l.length <= 90 && l !== name) || "";
+  const headline = roleHeadline || headlineCandidates[0] ||
     (/customer service/i.test(summarySource) && /operations/i.test(summarySource) ? "Customer Service & Operations Professional" :
      /quantity surveying/i.test(summarySource) ? "Quantity Surveying Professional" :
      /construction/i.test(summarySource) ? "Construction Professional" :
@@ -156,7 +170,14 @@ export function parseCV(text: string): Portfolio {
   let experience = parseExperience(sections.experience || []);
   if (!experience.length && lines.some(isDateLine)) experience = parseExperience(lines);
 
-  const education = [...new Set((sections.education || []).map(stripBullet).filter(x => x.length > 4))].slice(0, 20);
+  const educationLines = (sections.education || []).map(stripBullet).filter(x => x.length > 4);
+  const educationGroups: string[] = [];
+  for (const line of educationLines) {
+    if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah)\\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
+    else educationGroups[educationGroups.length - 1] += " • " + line;
+  }
+  const education = educationGroups.slice(0, 8);
+  const courses = [...new Set((sections.courses || []).map(stripBullet).filter(x => x.length > 3))].slice(0, 20);
   const projects = (sections.projects || []).map(stripBullet).filter(x => x.length > 5).slice(0, 12).map(name => ({ name, description: "" }));
   const credentials = (sections.certifications || []).map(stripBullet).filter(x => x.length > 4);
   const languageSkills = (sections.languages || []).map(stripBullet).filter(x => x.length > 1);
@@ -169,7 +190,7 @@ export function parseCV(text: string): Portfolio {
     /software engineer|software developer|programming|javascript|python|full[- ]stack developer/.test(upper) ? "developer" :
     "professional";
 
-  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, skills: enrichedSkills, experience, education: [...education, ...credentials.map(x => "Certification: " + x)].slice(0, 20), projects, sourceText: text, slug: slugify(name), template };
+  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, skills: enrichedSkills, experience, education: [...education, ...credentials.map(x => "Certification: " + x)].slice(0, 20), courses, projects, sourceText: text, slug: slugify(name), template };
 }
 
 export async function extractCVPhoto(file: File): Promise<string> {
