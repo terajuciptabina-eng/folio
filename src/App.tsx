@@ -307,7 +307,7 @@ export default function App() {
         <button className="primary modal-submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="register"?"Create account":authMode==="forgot"?"Send reset link":"Sign in"}</button>
       </form>
       {authMode==="login"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("forgot")}>Forgot password?</button>}
-      {authMode==="login"&&<button className="modal-switch" type="button" disabled={authBusy} onClick={()=>void resendVerification()}>Resend verification email</button>
+      {authMode==="login"&&<button className="modal-switch" type="button" disabled={authBusy} onClick={()=>void resendVerification()}>Resend verification email</button>}
       {authMode!=="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode(authMode==="register"?"login":"register")}>{authMode==="register"?"Already have an account? Sign in":"New to Folio? Create an account"}</button>}
       {authMode==="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("login")}>Back to sign in</button>}
     </section></div>}
