@@ -106,7 +106,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
     if (previous && looksLikeRole(previous) && !isBullet(previous) && !isContact(previous)) role = previous;
     else if (!company && previous && !isExperienceMarker(previous) && !isLikelyHeading(previous) && !isBullet(previous) && !isContact(previous)) company = previous;
 
-    if (!role && previousTwo && looksLikeRole(previousTwo) && !isBullet(previousTwo)) role = previousTwo;
+    if (!role && !companyOnDateLine && previous && previous.length < 100 && !looksLikeRole(previous) && !/[.!?]$/.test(previous) && previousTwo && looksLikeRole(previousTwo) && !isBullet(previousTwo)) role = previousTwo;
     if (!company && next && !looksLikeRole(next) && !isBullet(next) && !isContact(next) && !isLikelyHeading(next)) company = next;
     if (!role && next && looksLikeRole(next) && !isBullet(next)) role = next;
 
