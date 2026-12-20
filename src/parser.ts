@@ -100,7 +100,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
   return records;
 }
 
-export function parseCV(text: string): Portfolio {
+export function parseCV(text: string, detectedName = ""): Portfolio {
   // Keep original spacing for name recovery: clean() collapses the double-space
   // word boundaries used by letter-spaced PDF headings/names.
   const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -113,16 +113,17 @@ export function parseCV(text: string): Portfolio {
 
   // parseCV deliberately does not guess a name from the whole document.
   // Reference contacts and referees can contain perfectly valid human names.
-  const rawName = "Your Name";
-  const name = rawName;
+  // The caller supplies a name only when it was confidently found in the CV header.
+  // Never manufacture a placeholder or select a referee as the portfolio owner.
+  const name = clean(detectedName);
 
   // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
   const headlineCandidates = lines.filter(l =>
     l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
     !isBullet(l) && !isLikelyHeading(l) &&
     !/[&,/\\-]$/.test(l) &&
-    !/^(skills|experience|education|summary|years of experience)\\b/i.test(l) &&
-    /\\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\\b/i.test(l)
+    !/^(skills|experience|education|summary|years of experience)\b/i.test(l) &&
+    /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)
   );
   const summarySource = (sections.summary || []).join(" ");
   const roleHeadline = lines.find(l => /^QUANTITY SURVEYOR$/i.test(l.trim())) || lines.find(l => /\b(SOFTWARE ENGINEER|SOFTWARE DEVELOPER|ARCHITECT|CIVIL ENGINEER|PROJECT MANAGER|ACCOUNTANT|TEACHER|LECTURER|NURSE)\b/i.test(l) && l.length <= 90 && l !== name) || "";
@@ -154,7 +155,7 @@ export function parseCV(text: string): Portfolio {
   const educationLines = (sections.education || []).map(stripBullet).filter(x => x.length > 4);
   const educationGroups: string[] = [];
   for (const line of educationLines) {
-    if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah)\\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
+    if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah)\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
     else educationGroups[educationGroups.length - 1] += " • " + line;
   }
   const education = educationGroups.slice(0, 8);
