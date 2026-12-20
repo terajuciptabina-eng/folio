@@ -1,3 +1,5 @@
+import { adminHtml } from "./admin";
+
 export interface Env {
   DB: D1Database;
   FILES: R2Bucket;
@@ -234,8 +236,9 @@ function md5Hex(input: string) {
 function callbackHash(secret: string, status: string, orderId: string, refno: string) {
   return md5Hex(secret + status + orderId + refno + "ok");
 }
-function toyyibPayConfig(env: Env) {
-  const mode = (env.TOYYIBPAY_MODE || "sandbox").toLowerCase();
+async function toyyibPayConfig(env: Env) {
+  const saved = await env.DB.prepare("SELECT setting_value FROM admin_settings WHERE setting_key=?").bind("toyyibpay_mode").first<{setting_value:string}>().catch(()=>null);
+  const mode = (saved?.setting_value || env.TOYYIBPAY_MODE || "sandbox").toLowerCase();
   if (mode !== "sandbox" && mode !== "live") throw new Error("Invalid ToyyibPay mode.");
   const secretKey = mode === "live" ? env.TOYYIBPAY_LIVE_SECRET_KEY : env.TOYYIBPAY_SANDBOX_SECRET_KEY;
   const categoryCode = mode === "live" ? env.TOYYIBPAY_LIVE_CATEGORY_CODE : env.TOYYIBPAY_SANDBOX_CATEGORY_CODE;
@@ -255,6 +258,64 @@ export default {
     }
     const url = new URL(req.url), path = url.pathname;
     if (path === "/api/health" && req.method === "GET") return json({ ok: true, service: "folio-api" }, 200, origin);
+    if (path === "/admin" || path === "/admin/") {
+      return new Response(adminHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+    }
+    if (path.startsWith("/api/admin/")) {
+      const actor = await currentAccount(req, env);
+      if (!actor || actor.email.toLowerCase() !== "folio@hellogomogie.com") return json({ error: "Not authorised for Folio administration." }, 403, origin);
+      const audit = async (action:string, resource:string, details:unknown={}) => env.DB.prepare("INSERT INTO admin_audit (id,actor_email,action,resource_type,details_json) VALUES (?,?,?,?,?)").bind(crypto.randomUUID(),actor.email,action,resource,JSON.stringify(details)).run();
+      if (path === "/api/admin/overview" && req.method === "GET") {
+        const [accounts,portfolios,subs,payments,mode] = await Promise.all([
+          env.DB.prepare("SELECT COUNT(*) AS n FROM accounts").first<{n:number}>(),
+          env.DB.prepare("SELECT COUNT(*) AS n FROM portfolios WHERE published=1").first<{n:number}>(),
+          env.DB.prepare("SELECT COUNT(*) AS n FROM subscriptions WHERE status='active' AND expires_at>CURRENT_TIMESTAMP").first<{n:number}>(),
+          env.DB.prepare("SELECT COALESCE(SUM(amount_sen),0) AS n FROM payments WHERE status='paid'").first<{n:number}>(),
+          toyyibPayConfig(env)
+        ]);
+        return json({accounts:accounts?.n||0,portfolios:portfolios?.n||0,activeSubscriptions:subs?.n||0,revenueSen:payments?.n||0,paymentMode:mode.mode},200,origin);
+      }
+      if (path === "/api/admin/payment-mode" && req.method === "GET") {
+        const config=await toyyibPayConfig(env);
+        return json({mode:config.mode,baseUrl:config.baseUrl,sandboxConfigured:Boolean(env.TOYYIBPAY_SANDBOX_SECRET_KEY&&env.TOYYIBPAY_SANDBOX_CATEGORY_CODE),liveConfigured:Boolean(env.TOYYIBPAY_LIVE_SECRET_KEY&&env.TOYYIBPAY_LIVE_CATEGORY_CODE)},200,origin);
+      }
+      if (path === "/api/admin/payment-mode" && req.method === "PUT") {
+        let body:{mode?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
+        const mode=String(body.mode||"").toLowerCase();
+        if(mode!=="sandbox"&&mode!=="live")return json({error:"Choose Sandbox or Live."},400,origin);
+        const secret=mode==="live"?env.TOYYIBPAY_LIVE_SECRET_KEY:env.TOYYIBPAY_SANDBOX_SECRET_KEY;
+        const category=mode==="live"?env.TOYYIBPAY_LIVE_CATEGORY_CODE:env.TOYYIBPAY_SANDBOX_CATEGORY_CODE;
+        if(!secret||!category)return json({error:"The selected environment is missing its Cloudflare Worker secret or category code."},409,origin);
+        const pending=await env.DB.prepare("SELECT COUNT(*) AS total FROM payments WHERE status='pending'").first<{total:number}>();
+        if((pending?.total||0)>0)return json({error:"Cannot change payment environment while there are pending transactions. Wait for them to complete or fail, then try again."},409,origin);
+        const previous=await toyyibPayConfig(env);
+        await env.DB.prepare("INSERT INTO admin_settings (setting_key,setting_value,updated_by,updated_at) VALUES ('toyyibpay_mode',?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(mode,actor.email).run();
+        await audit("payment.mode.changed","payment_gateway",{from:previous.mode,to:mode});
+        return json({ok:true,mode},200,origin);
+      }
+      if (path === "/api/admin/users" && req.method === "GET") {
+        const r=await env.DB.prepare("SELECT full_name AS name,email,created_at AS createdAt FROM accounts ORDER BY created_at DESC LIMIT 200").all();
+        return json({items:r.results||[]},200,origin);
+      }
+      if (path === "/api/admin/portfolios" && req.method === "GET") {
+        const r=await env.DB.prepare("SELECT p.name,p.slug,a.email AS owner,p.updated_at AS updatedAt FROM portfolios p LEFT JOIN accounts a ON a.id=p.account_id WHERE p.published=1 ORDER BY p.updated_at DESC LIMIT 200").all();
+        return json({items:r.results||[]},200,origin);
+      }
+      if (path === "/api/admin/subscriptions" && req.method === "GET") {
+        const r=await env.DB.prepare("SELECT a.email,s.status,s.expires_at AS expiresAt FROM subscriptions s JOIN accounts a ON a.id=s.account_id ORDER BY s.updated_at DESC LIMIT 200").all();
+        return json({items:r.results||[]},200,origin);
+      }
+      if (path === "/api/admin/payments" && req.method === "GET") {
+        const r=await env.DB.prepare("SELECT p.order_id AS orderId,a.email,p.amount_sen AS amountSen,p.status,p.paid_at AS paidAt FROM payments p JOIN accounts a ON a.id=p.account_id ORDER BY p.created_at DESC LIMIT 200").all();
+        return json({items:r.results||[]},200,origin);
+      }
+      if (path === "/api/admin/audit" && req.method === "GET") {
+        const r=await env.DB.prepare("SELECT created_at AS createdAt,actor_email AS actor,action,resource_type AS resource FROM admin_audit ORDER BY created_at DESC LIMIT 200").all();
+        return json({items:r.results||[]},200,origin);
+      }
+      return json({error:"Admin endpoint not found."},404,origin);
+    }
+
 
     const oauthMatch=path.match(/^\/api\/auth\/oauth\/(google|facebook)(?:\/callback)?$/);
     if(oauthMatch&&req.method==="GET"){
@@ -399,8 +460,8 @@ export default {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       const account = await currentAccount(req, env);
       if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
-      let gateway: ReturnType<typeof toyyibPayConfig>;
-      try { gateway = toyyibPayConfig(env); } catch { return json({ error: "ToyyibPay mode configuration is invalid." }, 503, origin); }
+      let gateway: Awaited<ReturnType<typeof toyyibPayConfig>>;
+      try { gateway = await toyyibPayConfig(env); } catch { return json({ error: "ToyyibPay mode configuration is invalid." }, 503, origin); }
       if (!gateway.secretKey || !gateway.categoryCode) return json({ error: "ToyyibPay is not configured for the selected mode. Add the matching server-side Worker secrets." }, 503, origin);
       const orderId = "FOLIO-" + crypto.randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase();
       await env.DB.prepare("INSERT INTO payments (id,account_id,order_id,amount_sen,status) VALUES (?,?,?,?, 'pending')")
@@ -436,8 +497,8 @@ export default {
       }
     }
     if (path === "/api/billing/callback" && req.method === "POST") {
-      let gateway: ReturnType<typeof toyyibPayConfig>;
-      try { gateway = toyyibPayConfig(env); } catch { return new Response("Gateway configuration invalid", { status: 503 }); }
+      let gateway: Awaited<ReturnType<typeof toyyibPayConfig>>;
+      try { gateway = await toyyibPayConfig(env); } catch { return new Response("Gateway configuration invalid", { status: 503 }); }
       if (!gateway.secretKey) return new Response("Gateway not configured", { status: 503 });
       const form = await req.formData();
       const status = String(form.get("status") || ""), orderId = String(form.get("order_id") || "");
