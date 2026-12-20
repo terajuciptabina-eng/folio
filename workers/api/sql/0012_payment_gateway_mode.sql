@@ -1,0 +1,1 @@
+ALTER TABLE payments ADD COLUMN gateway_mode TEXT NOT NULL DEFAULT '';
