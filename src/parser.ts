@@ -106,7 +106,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
     if (!match && !currentMatch) continue;
     const dates = match ? match[0].trim() : "Current position";
     const markerIndex = match ? match.index : currentMatch!.index;
-    const companyOnDateLine = clean(line.slice(0, markerIndex)).replace(/[|,;–—-]+$/g, "");
+    const companyOnDateLine = clean(clean(line.slice(0, markerIndex)).replace(/[|,;–—-]+$/g, ""));
     const previous = i > 0 ? clean(lines[i - 1]) : "";
     const previousTwo = i > 1 ? clean(lines[i - 2]) : "";
     const next = i + 1 < lines.length ? clean(lines[i + 1]) : "";
