@@ -116,7 +116,7 @@ export default function App() {
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
   useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setPremium(Boolean(data.premium));if(data.account){try{const raw=sessionStorage.getItem("folio_pending_publish");if(raw){const draft=JSON.parse(raw) as {portfolio:Portfolio;name:string;headline:string;summary:string;photoUrl:string;template:Portfolio["template"]};setPortfolio(draft.portfolio);setName(draft.name);setHeadline(draft.headline);setSummary(draft.summary);setPhotoUrl(draft.photoUrl);setTemplate(draft.template);setPendingPublish(true);setMessage("Signed in. Restoring your portfolio preview…");}}catch{sessionStorage.removeItem("folio_pending_publish");}}}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
-  useEffect(()=>{const params=new URLSearchParams(location.search);if(params.get("verified")==="1")setMessage("Email verified. You can now sign in.");if(params.get("oauth")==="success"){setMessage("You are signed in.");history.replaceState(null,"",location.pathname);}else if(params.get("oauth")==="failed"){setMessage(params.get("reason")||"Sign-in could not be completed.");history.replaceState(null,"",location.pathname);}},[]);
+  useEffect(()=>{const params=new URLSearchParams(location.search);const claimSlug=params.get("claim");if(claimSlug&&/^[a-z0-9-]{1,48}$/.test(claimSlug)){localStorage.setItem("folio_pending_claim",claimSlug);setAuthMode("login");}if(params.get("verified")==="1")setMessage("Email verified. You can now sign in.");if(params.get("oauth")==="success"){setMessage("You are signed in.");history.replaceState(null,"",location.pathname);}else if(params.get("oauth")==="failed"){setMessage(params.get("reason")||"Sign-in could not be completed.");history.replaceState(null,"",location.pathname);}},[]);
   useEffect(()=>{
     if(!account){setMyPortfolios([]);return;}
     let active=true;setPortfoliosLoading(true);setPortfoliosError("");
@@ -126,6 +126,7 @@ export default function App() {
       .finally(()=>{if(active)setPortfoliosLoading(false);});
     return()=>{active=false;};
   },[account]);
+  useEffect(()=>{if(!account||accountLoading)return;const slug=localStorage.getItem("folio_pending_claim");if(!slug)return;const token=localStorage.getItem("folio_claim_"+slug);if(!token){setMessage("Please open the original temporary portfolio link on this device to save it to your account.");return;}let active=true;fetch("/api/portfolio/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug,claimToken:token})}).then(async r=>{const data:any=await r.json();if(!r.ok)throw new Error(data.error||"Unable to save this portfolio.");return data;}).then(()=>{if(!active)return;localStorage.removeItem("folio_claim_"+slug);localStorage.removeItem("folio_pending_claim");setMessage("Your Digital CV has been saved to My Portfolios. Its original link is unchanged.");fetch("/api/portfolios").then(r=>r.json()).then((d:any)=>setMyPortfolios(Array.isArray(d.portfolios)?d.portfolios:[]));history.replaceState(null,"",location.pathname);}).catch(e=>{if(active)setMessage(e instanceof Error?e.message:"Unable to save this portfolio.");});return()=>{active=false;};},[account,accountLoading]);
   function openSavedPortfolio(item:{slug:string;name:string;updatedAt:string;content:Portfolio}){
     const p=item.content;setPortfolio(p);setTemplate(p.template||"executive");setName(p.name||item.name);setHeadline(p.headline||"");setSummary(p.summary||"");setPhotoUrl(p.photoUrl||"");setPublished(true);setEditing(false);setFileName("Saved portfolio");setMessage("Your saved portfolio is ready to edit.");window.scrollTo({top:0,behavior:"smooth"});
   }
@@ -314,6 +315,7 @@ export default function App() {
       <button className="modal-close" type="button" onClick={()=>setAuthMode(null)} aria-label="Close">×</button>
       <div className="eyebrow">YOUR FOLIO ACCOUNT</div><h2 id="auth-title">{authMode==="register"?"Create your account":authMode==="forgot"?"Reset your password":"Welcome back"}</h2>
       <p>{authMode==="register"?"Create an account. We'll email you a verification link before sign-in is enabled.":authMode==="forgot"?"Enter your account email and we'll send a secure reset link if it exists.":"Sign in to save and publish your portfolio for free. No subscription is needed to use your published link."}</p>
+      {authMode==="register"&&<div className="signup-plan-compare"><strong>Choose what you need — Free is enough to keep your portfolio online.</strong><div className="access-table-wrap"><table className="access-table"><thead><tr><th>Function</th><th>Free Account</th><th>Premium</th></tr></thead><tbody><tr><td>Publish Digital CV</td><td>✓</td><td>✓</td></tr><tr><td>Personal link, sharing & public viewing</td><td>✓</td><td>✓</td></tr><tr><td>Keep portfolio online & My Portfolios</td><td>✓</td><td>✓</td></tr><tr><td>Edit and update Digital CV</td><td>—</td><td>✓</td></tr><tr><td>Save / Download A4 PDF</td><td>—</td><td>✓</td></tr><tr><td>Price</td><td>RM0</td><td>RM9.90 / 30 days</td></tr></tbody></table></div></div>}
       {authMode!=="forgot"&&<div className="oauth-options">
         <a className="oauth-button" href="/api/auth/oauth/google"><span className="oauth-google-mark">G</span>Continue with Google</a>
         <a className="oauth-button" href="/api/auth/oauth/facebook"><span className="oauth-facebook-mark">f</span>Continue with Facebook</a>
@@ -334,18 +336,7 @@ export default function App() {
       <button className="modal-close" type="button" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);}} aria-label="Close">×</button>
       <div className="eyebrow">FREE OR PREMIUM — YOU CHOOSE</div><h2 id="premium-title">Your portfolio.<br/>Your choice.</h2>
       <p className="access-intro">Publish your Digital CV once and use its personal link for free. Subscribe only if you need to make changes or download a PDF.</p>
-      <div className="access-comparison">
-        <section className="access-plan free-plan">
-          <div className="access-plan-label">FREE ACCOUNT</div><h3>Publish & use</h3><div className="access-plan-price">RM0 <span>forever</span></div>
-          <ul><li>Publish your Digital CV and get a personal link</li><li>Share your portfolio and let anyone view it</li><li>Keep your published portfolio online</li><li>Access your portfolio from My Portfolios</li></ul>
-          <div className="access-plan-note">Use your portfolio as it is. No subscription required.</div>
-        </section>
-        <section className="access-plan premium-plan">
-          <div className="access-plan-label">PREMIUM</div><h3>Edit & download</h3><div className="access-plan-price">RM9.90 <span>/ 30 days</span></div>
-          <ul><li>Everything included in Free</li><li>Edit profile, experience, skills and other details</li><li>Update your published Digital CV</li><li>Save or download your portfolio as A4 PDF</li></ul>
-          <div className="access-plan-note">Manual renewal. Your public link stays live even when Premium expires.</div>
-        </section>
-      </div>
+      <div className="access-table-wrap"><table className="access-table"><thead><tr><th>Function</th><th>Free Account</th><th>Premium</th></tr></thead><tbody><tr><td>Publish Digital CV</td><td>✓</td><td>✓</td></tr><tr><td>Personal portfolio link</td><td>✓</td><td>✓</td></tr><tr><td>Share and public viewing</td><td>✓</td><td>✓</td></tr><tr><td>Keep portfolio online</td><td>✓</td><td>✓</td></tr><tr><td>Edit Digital CV content</td><td>—</td><td>✓</td></tr><tr><td>Update published Digital CV</td><td>—</td><td>✓</td></tr><tr><td>Save / Download A4 PDF</td><td>—</td><td>✓</td></tr><tr><td>Price</td><td>RM0</td><td>RM9.90 / 30 days</td></tr></tbody></table></div>
       <button className="primary modal-submit" disabled={billingBusy} onClick={()=>{if(!account){setShowPremium(false);setAuthMode("login");}else void startPremium();}}>{billingBusy?"Preparing checkout…":account?"Get Premium — RM9.90":"Sign in to get Premium"}</button>
       <button type="button" className="modal-switch" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);setMessage("Free account selected. Your published portfolio stays live and can be shared without a subscription.");}}>Continue with Free — no subscription</button>
       <p className="modal-note">Premium access begins after payment is verified and lasts 30 days.</p>
