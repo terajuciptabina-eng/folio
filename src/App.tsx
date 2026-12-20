@@ -21,7 +21,8 @@ export default function App() {
   const [name,setName]=useState("");
   const [headline,setHeadline]=useState("");
   const [summary,setSummary]=useState("");
-  const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);\n  useEffect(()=>{ const slug=location.pathname.split("/").filter(Boolean)[0]; if(!slug)return; fetch("/api/portfolio/"+encodeURIComponent(slug)).then(r=>r.ok?r.json():null).then(row=>{if(row?.content){const p=row.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPublished(true);setMessage("Portfolio loaded.");}}).catch(()=>{}); },[]);
+  const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
+  useEffect(()=>{ const slug=location.pathname.split("/").filter(Boolean)[0]; if(!slug)return; fetch("/api/portfolio/"+encodeURIComponent(slug)).then(r=>r.ok?r.json():null).then(row=>{if(row?.content){const p=row.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPublished(true);setMessage("Portfolio loaded.");}}).catch(()=>{}); },[]);
 
   async function handleFile(file?:File) {
     if(!file)return;
