@@ -182,15 +182,30 @@ export async function readCV(file: File): Promise<string> {
         .filter((item): item is typeof item & { str: string; transform: number[] } => "str" in item && "transform" in item)
         .map(item => ({ text: item.str, x: item.transform[4], y: item.transform[5] }))
         .filter(item => item.text.trim());
-      positioned.sort((a, b) => Math.abs(b.y - a.y) > 2.5 ? b.y - a.y : a.x - b.x);
-      const rows: { y: number; parts: { x: number; text: string }[] }[] = [];
-      for (const item of positioned) {
-        let row = rows.find(r => Math.abs(r.y - item.y) <= 2.5);
-        if (!row) { row = { y: item.y, parts: [] }; rows.push(row); }
-        row.parts.push({ x: item.x, text: item.text });
+      const pageWidth = Math.abs(page.view[2] - page.view[0]) || 600;
+      const xStarts = [...positioned].map(item => item.x).sort((a, b) => a - b);
+      let splitX = 0, largestGap = 0;
+      for (let i = 1; i < xStarts.length; i++) {
+        const gap = xStarts[i] - xStarts[i - 1];
+        if (gap > largestGap) { largestGap = gap; splitX = (xStarts[i] + xStarts[i - 1]) / 2; }
       }
-      rows.sort((a, b) => b.y - a.y);
-      pages.push(rows.map(row => row.parts.sort((a, b) => a.x - b.x).map(part => part.text).join(" ").replace(/\s+/g, " ").trim()).filter(Boolean).join("\n"));
+      const isTwoColumn = largestGap > pageWidth * 0.18 &&
+        positioned.filter(item => item.x < splitX).length >= 5 &&
+        positioned.filter(item => item.x >= splitX).length >= 5;
+      const columns = isTwoColumn
+        ? [positioned.filter(item => item.x < splitX), positioned.filter(item => item.x >= splitX)]
+        : [positioned];
+      const readColumn = (items: typeof positioned) => {
+        const rows: { y: number; parts: { x: number; text: string }[] }[] = [];
+        for (const item of items) {
+          let row = rows.find(r => Math.abs(r.y - item.y) <= 2.5);
+          if (!row) { row = { y: item.y, parts: [] }; rows.push(row); }
+          row.parts.push({ x: item.x, text: item.text });
+        }
+        rows.sort((a, b) => b.y - a.y);
+        return rows.map(row => row.parts.sort((a, b) => a.x - b.x).map(part => part.text).join(" ").replace(/\s+/g, " ").trim()).filter(Boolean);
+      };
+      pages.push(columns.flatMap(readColumn).join("\n"));
     }
     return pages.join("\n\n");
   }
