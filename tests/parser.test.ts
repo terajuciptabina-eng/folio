@@ -102,7 +102,7 @@ describe("original supplied CV layout regressions", () => {
     expect(result.projects.some(item => item.name.includes("ONE CITY"))).toBe(true);
     expect(result.education.join(" ")).toContain("Universiti Teknologi Malaysia");
     expect(result.education.join(" ")).not.toContain("Graphisoft Certified");
-    expect(result.skills.join(" ")).toContain("Certification: Credentials recorded");
+    expect(result.skills.join(" ")).toContain("Certification: Graphisoft Certified BIM Manager");
     expect(result.skills.join(" ")).toContain("Archicad");
   });
 
