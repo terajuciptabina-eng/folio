@@ -88,3 +88,22 @@
 .premium-modal li::marker{color:#7f9b61}
 .modal-note{font-size:11px!important;text-align:center;margin:14px 0 0!important}
 @media(max-width:650px){.nav-account{gap:10px}.nav-note{display:none}.account-email{max-width:105px;font-size:9px}.account-modal{padding:28px 22px}.account-modal h2{font-size:29px}}
+
+
+/* My Portfolios dashboard */
+.my-portfolios{width:min(1120px,calc(100% - 48px));margin:0 auto 90px;padding:34px 0;border-top:1px solid #e5e8e1}
+.my-portfolios-head{display:flex;justify-content:space-between;align-items:end;gap:20px;margin-bottom:22px}
+.my-portfolios-head h2{font-size:clamp(30px,5vw,48px);letter-spacing:-2px;color:#172638;margin:12px 0 6px}
+.my-portfolios-head p{font-size:13px;color:#748077;margin:0}
+.portfolio-count,.portfolio-card-label{font:10px 'DM Mono',monospace;letter-spacing:1.4px;color:#829078}
+.portfolio-list{display:grid;gap:10px}
+.portfolio-card{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px 22px;border:1px solid #e3e8df;border-radius:12px;background:#fff}
+.portfolio-card h3{font-size:19px;color:#1b2a38;margin:7px 0}
+.portfolio-card small{font-size:11px;color:#89928a}
+.portfolio-card-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.portfolio-card-actions a{font-size:12px;color:#63765a;text-decoration:none}
+.portfolio-card-actions button{border:0;border-radius:7px;padding:11px 15px;background:#1b2d3d;color:#fff;font:600 12px 'DM Sans',sans-serif;cursor:pointer}
+.dashboard-state,.dashboard-empty{padding:22px;border:1px dashed #d8dfd5;border-radius:10px;color:#738075;font-size:13px}
+.dashboard-empty b{color:#243345}
+.dashboard-empty p{margin:6px 0 0}
+@media(max-width:600px){.my-portfolios{width:calc(100% - 32px);margin-bottom:60px}.my-portfolios-head{align-items:start;flex-direction:column}.portfolio-card{align-items:flex-start;flex-direction:column}.portfolio-card-actions{width:100%;justify-content:space-between}.portfolio-card-actions button{flex:1}}
