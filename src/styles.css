@@ -107,3 +107,13 @@
 .dashboard-empty b{color:#243345}
 .dashboard-empty p{margin:6px 0 0}
 @media(max-width:600px){.my-portfolios{width:calc(100% - 32px);margin-bottom:60px}.my-portfolios-head{align-items:start;flex-direction:column}.portfolio-card{align-items:flex-start;flex-direction:column}.portfolio-card-actions{width:100%;justify-content:space-between}.portfolio-card-actions button{flex:1}}
+
+
+/* OAuth sign-in options */
+.oauth-options{display:grid;gap:10px;margin:0 0 20px}
+.oauth-button{min-height:46px;display:flex;align-items:center;justify-content:center;gap:11px;padding:11px 14px;border:1px solid #dce2d8;border-radius:8px;background:#fff;color:#243345;text-decoration:none;font:600 13px 'DM Sans',sans-serif;transition:border-color .15s,background .15s}
+.oauth-button:hover{border-color:#a9b99c;background:#fafbf8}
+.oauth-google-mark{font:700 19px Arial,sans-serif;color:#4285f4}
+.oauth-facebook-mark{width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:#1877f2;color:#fff;font:700 17px Arial,sans-serif}
+.oauth-divider{display:flex;align-items:center;gap:12px;margin:5px 0 0;color:#8a9389;font:9px 'DM Mono',monospace;letter-spacing:1px}
+.oauth-divider::before,.oauth-divider::after{content:"";height:1px;flex:1;background:#e4e8df}
