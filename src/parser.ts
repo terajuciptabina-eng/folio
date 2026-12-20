@@ -22,24 +22,16 @@ const headingKind = (line: string) => {
 function collectSections(lines: string[]) {
   const result: Record<string, string[]> = {};
   let current = "";
-  const headingNames = Object.entries(headingAliases)
-    .flatMap(([kind, aliases]) => aliases.map(alias => ({ kind, alias })))
-    .sort((a, b) => b.alias.length - a.alias.length);
+  const headingNames = Object.entries(headingAliases).flatMap(([kind, aliases]) => aliases.map(alias => ({ kind, alias }))).sort((a, b) => b.alias.length - a.alias.length);
   const splitHeading = (line: string) => {
     for (const entry of headingNames) {
-      const escaped = entry.alias.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+      const escaped = entry.alias.split(/\s+/).map(part => part.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&")).join("\\s+");
       const match = new RegExp("(^|\\s)(" + escaped + ")(?=$|\\s|:)", "i").exec(line);
       if (!match) continue;
       const headingText = match[2];
-      // Embedded headings in exported PDFs are commonly uppercase and share a visual row
-      // with the final words of the preceding section.
       if (match.index > 0 && headingText !== headingText.toUpperCase()) continue;
-      const start = match.index + match[1].length;
-      return {
-        before: line.slice(0, start).trim(),
-        kind: entry.kind,
-        after: line.slice(start + headingText.length).replace(/^[:\\s]+/, "").trim()
-      };
+      const startAt = match.index + match[1].length;
+      return { before: line.slice(0, startAt).trim(), kind: entry.kind, after: line.slice(startAt + headingText.length).replace(/^[:\s]+/, "").trim() };
     }
     return null;
   };
@@ -51,8 +43,7 @@ function collectSections(lines: string[]) {
     const embedded = splitHeading(line);
     if (embedded) {
       if (embedded.before && current) (result[current] ||= []).push(embedded.before);
-      current = embedded.kind;
-      result[current] ||= [];
+      current = embedded.kind; result[current] ||= [];
       if (embedded.after) result[current].push(embedded.after);
       continue;
     }
@@ -110,11 +101,14 @@ export function parseCV(text: string): Portfolio {
   const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s|]+/i)?.[0] || "";
   const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?/i)?.[0] || "";
 
-  const nameIndex = lines.findIndex(l => /\b(BIN|BINTI)\b/i.test(l) && /^[A-Z][A-Z .'-]{4,}$/i.test(l));
-  const preceding = nameIndex > 0 ? lines[nameIndex - 1] : "";
-  const nameCandidates = lines.filter(l => /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) && l.split(/\s+/).length >= 2 && l.length <= 70 && !isLikelyHeading(l));
-  const joined = nameIndex >= 0 && /^[A-Z][A-Z .'-]{5,}$/.test(preceding) ? preceding + " " + lines[nameIndex] : "";
-  const name = clean((joined || nameCandidates[0] || lines.find(l => l.length <= 55 && !isContact(l) && !isLikelyHeading(l)) || "Your Name").replace(/\s+(BIN|BINTI)\s+/i, " $1 "));
+  const normalizeSpacedCaps = (value: string) => value.replace(/\b(?:[A-Z]\s+){2,}[A-Z]\b/g, match => match.replace(/\s+/g, "")).replace(/^([A-Z]{5,})(BIN|BINTI)([A-Z]{3,})$/i, "$1 $2 $3");
+  const normalizedLines = lines.map(normalizeSpacedCaps);
+  const nameIndex = normalizedLines.findIndex(l => /\b(BIN|BINTI)\b/i.test(l) && /^[A-Z][A-Z .'-]{4,}$/i.test(l));
+  const preceding = nameIndex > 0 ? normalizedLines[nameIndex - 1] : "";
+  const nameCandidates = normalizedLines.filter(l => /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) && l.split(/\s+/).length >= 2 && l.length <= 70 && !isLikelyHeading(l));
+  const joined = nameIndex >= 0 && /^[A-Z][A-Z .'-]{4,}$/.test(preceding) ? preceding + " " + normalizedLines[nameIndex] : "";
+  const rawName = clean(joined || nameCandidates[0] || normalizedLines.find(l => l.length <= 55 && !isContact(l) && !isLikelyHeading(l)) || "Your Name");
+  const name = rawName.replace(/\b([A-Z])([A-Z]+)\b/g, word => word.charAt(0) + word.slice(1).toLowerCase()).replace(/\b(bin|binti)\b/gi, match => match.toUpperCase());
 
   const headline = lines.find(l => l !== name && l.length >= 8 && l.length <= 100 && !isContact(l) &&
     /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)) || "Professional Portfolio";
@@ -214,30 +208,47 @@ export async function readCV(file: File): Promise<string> {
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
     const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
     const pages: string[] = [];
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const page = await pdf.getPage(i);
+    for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
+      const page = await pdf.getPage(pageNo);
       const content = await page.getTextContent();
-      const positioned = content.items
-        .filter((item): item is typeof item & { str: string; transform: number[] } => "str" in item && "transform" in item)
-        .map(item => ({ text: item.str, x: item.transform[4], y: item.transform[5] }))
+      const items = content.items.filter((item): item is typeof item & { str: string; transform: number[]; width?: number } => "str" in item && "transform" in item)
+        .map(item => ({ text: item.str, x: item.transform[4], y: item.transform[5], width: Math.max(item.width || 0, item.str.length * 2) }))
         .filter(item => item.text.trim());
       const pageWidth = Math.abs(page.view[2] - page.view[0]) || 600;
-      const xStarts = [...positioned].map(item => item.x).sort((a, b) => a - b);
-      let splitX = 0, largestGap = 0;
-      for (let i = 1; i < xStarts.length; i++) {
-        const gap = xStarts[i] - xStarts[i - 1];
-        if (gap > largestGap) { largestGap = gap; splitX = (xStarts[i] + xStarts[i - 1]) / 2; }
+      const pageHeight = Math.abs(page.view[3] - page.view[1]) || 800;
+      const bandHeight = 12;
+      const bandCount = Math.max(1, Math.ceil(pageHeight / bandHeight));
+      const occupied = Array.from({ length: Math.ceil(pageWidth) }, () => new Set<number>());
+      for (const item of items) {
+        const left = Math.max(0, Math.floor(item.x)), right = Math.min(occupied.length - 1, Math.ceil(item.x + item.width));
+        const band = Math.max(0, Math.min(bandCount - 1, Math.floor((pageHeight - item.y) / bandHeight)));
+        for (let x = left; x <= right; x++) occupied[x].add(band);
       }
-      const isTwoColumn = largestGap > pageWidth * 0.18 &&
-        positioned.filter(item => item.x < splitX).length >= 5 &&
-        positioned.filter(item => item.x >= splitX).length >= 5;
-      const columns = isTwoColumn
-        ? [positioned.filter(item => item.x < splitX), positioned.filter(item => item.x >= splitX)]
-        : [positioned];
-      const readColumn = (items: typeof positioned) => {
+      const maxOccupiedBands = Math.max(2, Math.floor(bandCount * 0.12));
+      const gutters: { start: number; end: number }[] = [];
+      let gutterStart = -1;
+      for (let x = Math.floor(pageWidth * 0.16); x < Math.ceil(pageWidth * 0.84); x++) {
+        const isGutter = occupied[x].size <= maxOccupiedBands;
+        if (isGutter && gutterStart < 0) gutterStart = x;
+        if ((!isGutter || x === Math.ceil(pageWidth * 0.84) - 1) && gutterStart >= 0) {
+          if (x - gutterStart >= Math.max(14, pageWidth * 0.025)) gutters.push({ start: gutterStart, end: x });
+          gutterStart = -1;
+        }
+      }
+      const splitPoints = gutters.map(g => (g.start + g.end) / 2)
+        .filter(x => items.filter(item => item.x + item.width / 2 < x).length >= 5 && items.filter(item => item.x + item.width / 2 >= x).length >= 5);
+      const columns: typeof items[] = [];
+      if (splitPoints.length) {
+        const bounds = [0, ...splitPoints.sort((a, b) => a - b), pageWidth + 1];
+        for (let i = 0; i < bounds.length - 1; i++) {
+          const column = items.filter(item => item.x + item.width / 2 >= bounds[i] && item.x + item.width / 2 < bounds[i + 1]);
+          if (column.length) columns.push(column);
+        }
+      } else columns.push(items);
+      const readColumn = (column: typeof items) => {
         const rows: { y: number; parts: { x: number; text: string }[] }[] = [];
-        for (const item of items) {
-          let row = rows.find(r => Math.abs(r.y - item.y) <= 2.5);
+        for (const item of column) {
+          let row = rows.find(candidate => Math.abs(candidate.y - item.y) <= 2.5);
           if (!row) { row = { y: item.y, parts: [] }; rows.push(row); }
           row.parts.push({ x: item.x, text: item.text });
         }
