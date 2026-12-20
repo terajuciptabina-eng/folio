@@ -125,8 +125,8 @@ export default {
       const email = String(body.email || "").trim().toLowerCase();
       const phone = String(body.phone || "").trim().slice(0, 30);
       const password = String(body.password || "");
-      if (fullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length < 7 || password.length < 12 || password.length > 128) {
-        return json({ error: "Enter your name, a valid email, phone number and a password of at least 12 characters." }, 400, origin);
+      if (fullName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length < 7 || password.length < 9 || password.length > 128) {
+        return json({ error: "Enter your name, a valid email, phone number and a password of at least 9 characters." }, 400, origin);
       }
       const salt = randomToken(16), hash = await passwordHash(password, salt), id = crypto.randomUUID();
       try {
@@ -212,7 +212,7 @@ export default {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       let body:{token?:string;password?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
       const token=String(body.token||""),password=String(body.password||"");
-      if(!/^[a-f0-9]{64}$/.test(token)||password.length<12||password.length>128)return json({error:"Use a valid reset link and a password of at least 12 characters."},400,origin);
+      if(!/^[a-f0-9]{64}$/.test(token)||password.length<9||password.length>128)return json({error:"Use a valid reset link and a password of at least 9 characters."},400,origin);
       const row=await env.DB.prepare("SELECT id,account_id FROM auth_tokens WHERE token_hash=? AND purpose='reset_password' AND expires_at>CURRENT_TIMESTAMP")
         .bind(await sha256(token)).first<{id:string;account_id:string}>();
       if(!row)return json({error:"This password reset link is invalid or has expired. Request a new one."},410,origin);
