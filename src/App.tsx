@@ -96,7 +96,11 @@ export default function App() {
   const [account,setAccount]=useState<{id:string;fullName:string;email:string;phone:string}|null>(null);
   const [premium,setPremium]=useState(false);
   const [accountLoading,setAccountLoading]=useState(true);
-  const [authMode,setAuthMode]=useState<"login"|"register"|null>(null);
+  const [authMode,setAuthMode]=useState<"login"|"register"|"forgot"|null>(null);
+  const [resetToken,setResetToken]=useState(new URLSearchParams(location.search).get("reset")||"");
+  const [resetPassword,setResetPassword]=useState("");
+  const [resetConfirm,setResetConfirm]=useState("");
+  const [resetBusy,setResetBusy]=useState(false);
   const [authName,setAuthName]=useState("");
   const [authEmail,setAuthEmail]=useState("");
   const [authPhone,setAuthPhone]=useState("");
@@ -110,6 +114,7 @@ export default function App() {
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
   useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setPremium(Boolean(data.premium));}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
+  useEffect(()=>{const params=new URLSearchParams(location.search);if(params.get("verified")==="1")setMessage("Email verified. You can now sign in.");},[]);
   useEffect(()=>{
     if(!account){setMyPortfolios([]);return;}
     let active=true;setPortfoliosLoading(true);setPortfoliosError("");
@@ -162,13 +167,33 @@ export default function App() {
   async function submitAuth(e:React.FormEvent<HTMLFormElement>) {
     e.preventDefault();setAuthBusy(true);
     try {
-      const response=await fetch("/api/auth/"+authMode,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fullName:authName,email:authEmail,phone:authPhone,password:authPassword})});
+      const endpoint=authMode==="forgot"?"forgot-password":authMode;
+      const payload=authMode==="forgot"?{email:authEmail}:{fullName:authName,email:authEmail,phone:authPhone,password:authPassword};
+      const response=await fetch("/api/auth/"+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const data:any=await response.json();
-      if(!response.ok)throw new Error(data.error||"Unable to sign in.");
-      setAccount(data.account);setPremium(Boolean(data.premium));setAuthMode(null);setAuthPassword("");setMessage("You are signed in.");
-      if(!data.premium)setShowPremium(true);
-    } catch(err){setMessage(err instanceof Error?err.message:"Unable to sign in.");}
+      if(!response.ok)throw new Error(data.error||"Unable to complete this request.");
+      if(authMode==="register"){
+        setAuthMode(null);setAuthPassword("");setMessage(data.message||"Account created. Check your email to verify your address.");
+      }else if(authMode==="forgot"){
+        setAuthMode(null);setMessage(data.message||"If a verified account exists, reset instructions have been sent.");
+      }else{
+        setAccount(data.account);setPremium(Boolean(data.premium));setAuthMode(null);setAuthPassword("");setMessage("You are signed in.");
+        if(!data.premium)setShowPremium(true);
+      }
+    } catch(err){setMessage(err instanceof Error?err.message:"Unable to complete this request.");}
     finally{setAuthBusy(false);}
+  }
+  async function submitReset(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    if(resetPassword!==resetConfirm){setMessage("The passwords do not match.");return;}
+    setResetBusy(true);
+    try{
+      const response=await fetch("/api/auth/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:resetToken,password:resetPassword})});
+      const data:any=await response.json();if(!response.ok)throw new Error(data.error||"Unable to reset password.");
+      setResetToken("");setResetPassword("");setResetConfirm("");history.replaceState(null,"",location.pathname);
+      setMessage(data.message||"Password updated. Sign in with your new password.");setAuthMode("login");
+    }catch(err){setMessage(err instanceof Error?err.message:"Unable to reset password.");}
+    finally{setResetBusy(false);}
   }
   async function signOut(){
     await fetch("/api/auth/logout",{method:"POST"});
@@ -253,17 +278,27 @@ export default function App() {
     </section>}
     <section className="how"><div className="eyebrow">THE SIMPLE WAY TO STAND OUT</div><div className="steps"><div><b>01</b><h3>Upload</h3><p>Give Folio your existing CV.</p></div><div><b>02</b><h3>Organise</h3><p>Your story is organised into a professional portfolio.</p></div><div><b>03</b><h3>Go live</h3><p>Get a shareable digital presence.</p></div></div></section>
     <footer><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer>
+    {resetToken&&<div className="modal-backdrop" role="presentation"><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+      <div className="eyebrow">ACCOUNT SECURITY</div><h2 id="reset-title">Choose a new password</h2><p>Your reset link is valid for one hour. Use at least 12 characters.</p>
+      <form onSubmit={submitReset}>
+        <label>New password<input required type="password" minLength={12} autoComplete="new-password" value={resetPassword} onChange={e=>setResetPassword(e.target.value)}/></label>
+        <label>Confirm new password<input required type="password" minLength={12} autoComplete="new-password" value={resetConfirm} onChange={e=>setResetConfirm(e.target.value)}/></label>
+        <button className="primary modal-submit" disabled={resetBusy}>{resetBusy?"Updating…":"Update password"}</button>
+      </form>
+    </section></div>}
     {authMode&&<div className="modal-backdrop" role="presentation" onClick={()=>setAuthMode(null)}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={e=>e.stopPropagation()}>
       <button className="modal-close" type="button" onClick={()=>setAuthMode(null)} aria-label="Close">×</button>
-      <div className="eyebrow">YOUR FOLIO ACCOUNT</div><h2 id="auth-title">{authMode==="register"?"Create your account":"Welcome back"}</h2>
-      <p>{authMode==="register"?"Create an account to manage your portfolio and activate Premium.":"Sign in to access editing and PDF export."}</p>
+      <div className="eyebrow">YOUR FOLIO ACCOUNT</div><h2 id="auth-title">{authMode==="register"?"Create your account":authMode==="forgot"?"Reset your password":"Welcome back"}</h2>
+      <p>{authMode==="register"?"Create an account. We'll email you a verification link before sign-in is enabled.":authMode==="forgot"?"Enter your account email and we'll send a secure reset link if it exists.":"Sign in to access editing and PDF export."}</p>
       <form onSubmit={submitAuth}>
         {authMode==="register"&&<><label>Full name<input required autoComplete="name" value={authName} onChange={e=>setAuthName(e.target.value)}/></label><label>Phone number<input required autoComplete="tel" value={authPhone} onChange={e=>setAuthPhone(e.target.value)} placeholder="0123456789"/></label></>}
         <label>Email address<input required type="email" autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/></label>
-        <label>Password<input required type="password" minLength={12} autoComplete={authMode==="register"?"new-password":"current-password"} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder={authMode==="register"?"At least 12 characters":""}/></label>
-        <button className="primary modal-submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="register"?"Create account":"Sign in"}</button>
+        {authMode!=="forgot"&&<label>Password<input required type="password" minLength={12} autoComplete={authMode==="register"?"new-password":"current-password"} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder={authMode==="register"?"At least 12 characters":""}/></label>}
+        <button className="primary modal-submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="register"?"Create account":authMode==="forgot"?"Send reset link":"Sign in"}</button>
       </form>
-      <button className="modal-switch" type="button" onClick={()=>setAuthMode(authMode==="register"?"login":"register")}>{authMode==="register"?"Already have an account? Sign in":"New to Folio? Create an account"}</button>
+      {authMode==="login"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("forgot")}>Forgot password?</button>}
+      {authMode!=="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode(authMode==="register"?"login":"register")}>{authMode==="register"?"Already have an account? Sign in":"New to Folio? Create an account"}</button>}
+      {authMode==="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("login")}>Back to sign in</button>}
     </section></div>}
     {showPremium&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowPremium(false)}><section className="account-modal premium-modal" role="dialog" aria-modal="true" aria-labelledby="premium-title" onClick={e=>e.stopPropagation()}>
       <button className="modal-close" type="button" onClick={()=>setShowPremium(false)} aria-label="Close">×</button>
