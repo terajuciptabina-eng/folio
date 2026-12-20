@@ -12,7 +12,9 @@ const headingAliases: Record<string, string[]> = {
   projects: ["projects", "selected projects", "project experience", "selected project experience", "portfolio", "key projects"],
   certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials"],
   courses: ["courses attended", "courses", "workshops", "professional development"],
-  languages: ["languages", "language proficiency"]
+  languages: ["languages", "language proficiency"],
+  achievements: ["achievements", "awards", "honours", "honors", "awards and achievements"],
+  ignored: ["contact", "contact details", "reference", "references", "referees", "personal details"]
 };
 const normalHeading = (s: string) => clean(s).toLowerCase().replace(/[:|•·]/g, "").replace(/\s+/g, " ").trim();
 const headingKind = (line: string) => {
@@ -49,7 +51,7 @@ function collectSections(lines: string[]) {
       continue;
     }
     if (/^(references available upon request|referees available upon request)$/i.test(line)) { current = ""; continue; }
-    if (current) (result[current] ||= []).push(line);
+    if (current && current !== "ignored") (result[current] ||= []).push(line);
   }
   return result;
 }
@@ -58,7 +60,7 @@ const dateRange = /(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|M
 const isDateLine = (s: string) => dateRange.test(s) && s.length < 90;
 const isLikelyHeading = (s: string) => Boolean(headingKind(s));
 const isBullet = (s: string) => /^[•●▪◦‣*-]\s*/.test(s);
-const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|assistant|officer|specialist|coordinator|administrator|engineer|developer|designer|consultant|teacher|lecturer|analyst|cashier|operator|caddie|intern|technician|nurse|chef|sales|marketing|accountant|leader|associate|representative)\b/i.test(s);
+const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|assistant|officer|specialist|coordinator|administrator|engineer|developer|designer|consultant|teacher|lecturer|analyst|cashier|operator|caddie|intern|technician|nurse|chef|sales|marketing|accountant|surveyor|leader|associate|representative)\b/i.test(s);
 
 function parseExperience(lines: string[]): Portfolio["experience"] {
   const records: Portfolio["experience"] = [];
@@ -68,17 +70,15 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
     const date = match[0].trim();
     const employerOnDateLine = clean(lines[i].slice(0, match.index).replace(/[|,;–—-]+$/g, ""));
     let role = "", company = employerOnDateLine;
-    const before: string[] = [];
-    for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
-      if (dateRange.test(lines[j]) || isLikelyHeading(lines[j]) || isBullet(lines[j])) break;
-      before.unshift(lines[j]);
-      if (before.length >= 2) break;
+    // In column-based PDFs the employer and date commonly share one line,
+    // with the job title immediately above. Never infer a title from older
+    // responsibility lines several rows earlier.
+    const previous = i > 0 ? clean(lines[i - 1]) : "";
+    if (previous && !dateRange.test(previous) && !isLikelyHeading(previous) &&
+        !isBullet(previous) && !isContact(previous) && previous.length <= 110 &&
+        (looksLikeRole(previous) || /\b(quantity surveyor|personnel|mystep|intern|graduate)\b/i.test(previous))) {
+      role = previous;
     }
-    if (before.length >= 2) {
-      const first = before[before.length - 2], second = before[before.length - 1];
-      if (looksLikeRole(first) || !looksLikeRole(second)) { role = first; company ||= second; }
-      else { company ||= first; role = second; }
-    } else if (before.length === 1) role = before[0];
     const details: string[] = [];
     let nextDate = i + 1;
     while (nextDate < lines.length && !dateRange.test(lines[nextDate]) && !isLikelyHeading(lines[nextDate])) nextDate++;
@@ -132,10 +132,11 @@ export function parseCV(text: string): Portfolio {
      /construction/i.test(summarySource) ? "Construction Professional" :
      "Professional Portfolio");
 
-  const introBoundary = lines.findIndex(line => headingKind(line) === "experience" || headingKind(line) === "skills" || headingKind(line) === "education" || isDateLine(line));
-  const introLines = introBoundary >= 0 ? lines.slice(0, introBoundary) : lines;
-  const summary = (sections.summary || []).map(stripBullet).filter(x => x.length > 25).join(" ").slice(0, 1800) ||
-    introLines.filter(l => l !== name && l !== headline && !isContact(l) && l.length > 75 && !isLikelyHeading(l)).slice(0, 3).join(" ");
+  // Only use content explicitly inside ABOUT / PROFILE / SUMMARY.
+  // Never use the whole-document fallback: it pulls awards, courses and contacts
+  // into the introduction when a PDF has multiple columns.
+  const summary = (sections.summary || []).map(stripBullet).filter(x => x.length > 25).join(" ").slice(0, 900);
+  const achievements = (sections.achievements || []).map(stripBullet).filter(x => x.length > 3).slice(0, 20);
 
   const skillLines: string[] = [];
   for (const raw of sections.skills || []) {
@@ -170,7 +171,7 @@ export function parseCV(text: string): Portfolio {
     /software engineer|software developer|programming|javascript|python|full[- ]stack developer/.test(upper) ? "developer" :
     "professional";
 
-  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, skills: enrichedSkills, experience, education: [...education, ...credentials.map(x => "Certification: " + x)].slice(0, 20), courses, projects, sourceText: text, slug: slugify(name), template };
+  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, achievements, skills: enrichedSkills, experience, education: [...education, ...credentials.map(x => "Certification: " + x)].slice(0, 20), courses, projects, sourceText: text, slug: slugify(name), template };
 }
 
 

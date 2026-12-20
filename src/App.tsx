@@ -184,7 +184,8 @@ export default function App() {
       const data=parseCV(text);
       if(detectedName){data.name=detectedName;data.slug=detectedName.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"my-portfolio";}
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
-      setMessage("Your portfolio has been generated.");
+      setMessage("Your portfolio is ready. Choose a design and review the sections before publishing.");
+      window.setTimeout(()=>document.getElementById("portfolio-workspace")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to read this CV.");}
     finally {setBusy(false);}
   }
@@ -316,7 +317,7 @@ export default function App() {
       <div className="my-portfolios-head"><div><div className="eyebrow">YOUR FOLIO LIBRARY</div><h2>My portfolios</h2><p>Return to a portfolio you've already created.</p></div><span className="portfolio-count">{myPortfolios.length} {myPortfolios.length===1?"PORTFOLIO":"PORTFOLIOS"}</span></div>
       {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Edit portfolio</button></div></article>)}</div>}
     </section>}
-    {portfolio&&<section className="workspace">
+    {portfolio&&<section className="workspace" id="portfolio-workspace">
       <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!premium){setSubscriptionIntent("edit");setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":"Edit details"}</button></div>
       {editing&&<div className="editor">
         <div className="editor-section-title">PROFILE</div>
@@ -339,6 +340,8 @@ export default function App() {
           <button type="button" className="remove-row" onClick={()=>setPortfolio({...portfolio,experience:portfolio.experience.filter((_,j)=>j!==i)})}>Remove experience</button>
         </div>)}
         <button type="button" className="add-row" onClick={()=>setPortfolio({...portfolio,experience:[...portfolio.experience,{role:"",company:"",dates:"",description:""}]})}>+ Add experience</button>
+        <div className="editor-section-title">ACHIEVEMENTS</div>
+        <label>One achievement per line<textarea rows={3} value={(portfolio.achievements||[]).join("\n")} onChange={e=>setPortfolio({...portfolio,achievements:e.target.value.split("\n").map(x=>x.trim()).filter(Boolean)})}/></label>
         <div className="editor-section-title">EXPERTISE & SKILLS</div>
         <label>Skills (separate each skill with a comma)<textarea rows={3} value={portfolio.skills.join(", ")} onChange={e=>setPortfolio({...portfolio,skills:e.target.value.split(",").map(x=>x.trim()).filter(Boolean)})}/></label>
         <div className="editor-section-title">PROJECTS</div>
@@ -350,8 +353,9 @@ export default function App() {
         <button type="button" className="add-row" onClick={()=>setPortfolio({...portfolio,projects:[...portfolio.projects,{name:"",description:""}]})}>+ Add project</button>
         <div className="editor-section-title">EDUCATION & CREDENTIALS</div>
         <label>One qualification per line<textarea rows={4} value={portfolio.education.join("\n")} onChange={e=>setPortfolio({...portfolio,education:e.target.value.split("\n").map(x=>x.trim()).filter(Boolean)})}/></label>
-        <div className="template-picker"><strong>Choose a portfolio design</strong>{templates.map(t=><button type="button" key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div>
+        
       </div>}
+      <div className="template-picker"><strong>Choose a portfolio design</strong>{templates.map(t=><button type="button" key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div>
       {currentPortfolio&&<PortfolioPreview data={currentPortfolio}/>}
       <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" onClick={download}><Download size={17}/> Save as PDF</button></div>
       {(published||message!=="Your portfolio has been generated.")&&<div className="published" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<div className="published-link"><a className="view-digital-cv" href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))} target="_blank" rel="noreferrer"><Globe2 size={15}/> View your Digital CV <ArrowRight size={14}/></a><small>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</small></div>}</span></div>}
