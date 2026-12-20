@@ -66,3 +66,21 @@ Templates share one content schema and rendering contract so users can switch de
 - Keep implementation changes focused and tested.
 - Fix root causes rather than layering patches.
 - Never commit uploaded CVs, secrets, API keys, or private user data.
+
+
+## Accounts and Folio Premium
+
+- Visitors can upload a CV, generate a portfolio, publish it and view/share the public URL without creating an account.
+- An account is required for editing a published portfolio and saving it as PDF.
+- Folio Premium costs RM9.90 for 30 days. Renewal is manual; access is extended only after the server verifies a successful payment.
+- Public portfolios remain available when a Premium period expires.
+- Portfolio updates are ownership-protected. Anonymous first publication returns a private claim token which the browser stores locally; the token is never embedded in the public portfolio.
+
+### ToyyibPay configuration
+
+The default gateway URL is the ToyyibPay sandbox (https://dev.toyyibpay.com). Add the following as Cloudflare Worker secrets, never as source-code values:
+
+    npx wrangler secret put TOYYIBPAY_SECRET_KEY
+    npx wrangler secret put TOYYIBPAY_CATEGORY_CODE
+
+Keep the sandbox URL for testing. After successful end-to-end sandbox tests, change TOYYIBPAY_BASE_URL in wrangler.toml to https://toyyibpay.com for production. The Worker creates bills server-side and verifies the callback signature and transaction status with ToyyibPay before activating Premium.
