@@ -190,7 +190,8 @@ export default function App() {
   async function publish() {
     if(!currentPortfolio)return;
     if(published&&!premium){setSubscriptionIntent("update");setShowPremium(true);return;}
-    const slug=name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
+    // Keep the published URL stable when a user edits their display name.
+    const slug=currentPortfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
     const final={...currentPortfolio,sourceText:"",slug};
     const claimToken=localStorage.getItem("folio_claim_"+slug)||undefined;
     setBusy(true);setMessage("Preparing your share preview…");
