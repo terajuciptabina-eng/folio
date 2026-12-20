@@ -4,6 +4,27 @@ const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 const isContact = (s: string) => /@|linkedin\.com|\+?\d[\d\s().-]{7,}\d/i.test(s);
 const slugify = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "my-portfolio";
 
+// Repair a PDF text-extraction split in common compound given names without
+// changing genuine middle initials or surname boundaries.
+export const normalizePersonName = (value: string) => {
+  const words = clean(value).split(" ").filter(Boolean);
+  for (let i = 0; i < words.length - 2; i++) {
+    if (/^nur$/i.test(words[i]) && /^[a-z]$/i.test(words[i + 1]) && /^[a-z]/i.test(words[i + 2])) {
+      words.splice(i + 1, 2, words[i + 1] + words[i + 2]);
+    }
+  }
+  return words.map((word, index) => {
+    if (/^(bt|bin|binti)$/i.test(word)) return word.toUpperCase();
+    return word.toLowerCase().replace(/(^|[-'])\\p{L}/gu, match => match.toUpperCase());
+  }).join(" ");
+};
+
+const formatProfessionalTitle = (value: string) => value
+  .toLowerCase()
+  .replace(/\\b(bim|cad|it|hr|qa|qc|m&e|hvac|cfo|ceo)\\b/gi, token => token.toUpperCase())
+  .replace(/(^|[\\s/&(-])([\\p{L}])/gu, (_match, separator, letter) => separator + letter.toUpperCase());
+
+
 const headingAliases: Record<string, string[]> = {
   summary: ["summary", "professional summary", "profile", "professional profile", "about", "about me", "career profile", "executive summary", "objective", "career objective", "ringkasan", "profil", "profil profesional", "tentang saya", "matlamat kerjaya"],
   experience: ["experience", "work experience", "professional experience", "employment history", "career history", "work history", "professional background", "employment experience", "pengalaman", "pengalaman kerja", "pengalaman profesional", "sejarah pekerjaan"],
@@ -121,7 +142,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
 
   // parseCV deliberately does not guess a name from the whole document.
   // Reference contacts and referees can contain perfectly valid human names.
-  const name = clean(detectedName);
+  const name = normalizePersonName(detectedName);
   if (!name || /^your name$/i.test(name)) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon dipaparkan dengan jelas pada bahagian atas CV.");
 
   // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
@@ -134,11 +155,11 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   );
   const summarySource = (sections.summary || []).join(" ");
   const roleHeadline = lines.find(l => /^QUANTITY SURVEYOR$/i.test(l.trim())) || lines.find(l => /\b(SOFTWARE ENGINEER|SOFTWARE DEVELOPER|ARCHITECT|CIVIL ENGINEER|PROJECT MANAGER|ACCOUNTANT|TEACHER|LECTURER|NURSE)\b/i.test(l) && l.length <= 90 && l !== name) || "";
-  const headline = roleHeadline || headlineCandidates[0] ||
+  const headline = formatProfessionalTitle(roleHeadline || headlineCandidates[0] ||
     (/customer service/i.test(summarySource) && /operations/i.test(summarySource) ? "Customer Service & Operations Professional" :
      /quantity surveying/i.test(summarySource) ? "Quantity Surveying Professional" :
      /construction/i.test(summarySource) ? "Construction Professional" :
-     "Professional Portfolio");
+     "Professional Portfolio"));
 
   // Only use content explicitly inside ABOUT / PROFILE / SUMMARY.
   // Never use the whole-document fallback: it pulls awards, courses and contacts
