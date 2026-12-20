@@ -152,8 +152,12 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
     if (isBullet(line) || !skillLines.length) skillLines.push(stripBullet(line));
     else skillLines[skillLines.length - 1] += " " + line;
   }
-  const skills = [...new Set([...skillLines.flatMap(line => line.split(/[,;|•]/).map(clean)), ...(sections.education || []).filter(x => /^software:/i.test(x)).map(x => clean(x.replace(/^software:\s*/i, ""))).flatMap(line => line.split(/[·,;|]/).map(clean))]
-    .filter(line => line.length >= 2 && line.length <= 90 && !isLikelyHeading(line)))].slice(0, 30);
+  const softwareSkills = (sections.education || [])
+    .filter(x => /^software:/i.test(x))
+    .map(x => clean(x.replace(/^software:\\s*/i, "")))
+    .flatMap(line => line.split(/[·,;|]/).map(clean));
+  const skillCandidates = [...skillLines.flatMap(line => line.split(/[,;|•]/).map(clean)), ...softwareSkills];
+  const skills = [...new Set(skillCandidates.filter(line => line.length >= 2 && line.length <= 90 && !isLikelyHeading(line)))].slice(0, 30);
 
   let experience = parseExperience(sections.experience || []);
   if (!experience.length && lines.some(isDateLine)) experience = parseExperience(lines);
