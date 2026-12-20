@@ -223,3 +223,16 @@
 .live-preview .live-edu-grid{align-items:stretch}
 .live-preview .live-edu-grid>div{min-width:0;overflow-wrap:anywhere}
 @media print{.live-preview .live-edu-grid>div,.live-preview .live-skill-cloud>span{break-inside:avoid!important;page-break-inside:avoid!important}}
+
+/* Share and copy controls are part of the published Digital CV header. */
+.live-top-actions{display:flex;align-items:center;justify-content:flex-end;gap:16px;min-width:0}
+.live-share-actions{display:flex;align-items:center;gap:7px}
+.live-share-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:7px 10px;border:1px solid currentColor;border-radius:7px;background:transparent;color:inherit;font:600 10px 'DM Sans',sans-serif;letter-spacing:0;cursor:pointer;white-space:nowrap;opacity:.9}
+.live-share-actions button:hover{opacity:1;background:#80808018}
+@media(max-width:650px){
+  .live-preview-top{height:auto;min-height:62px;flex-wrap:wrap;padding-bottom:10px}
+  .live-top-actions{width:100%;justify-content:space-between;gap:8px}
+  .live-top-actions>span{font-size:8px}
+  .live-share-actions{gap:6px}
+  .live-share-actions button{min-height:36px;padding:8px 10px;font-size:10px}
+}
