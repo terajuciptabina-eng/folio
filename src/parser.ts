@@ -150,7 +150,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   for (const raw of sections.skills || []) {
     const line = clean(raw);
     if (!line) continue;
-    if (isBullet(line) || !skillLines.length) skillLines.push(stripBullet(line));
+    if (isBullet(line) || !skillLines.length || !/[&,/,-]\\s*$/.test(skillLines[skillLines.length - 1]) && !/\\b(?:and|or)\\s*$/i.test(skillLines[skillLines.length - 1])) skillLines.push(stripBullet(line));
     else skillLines[skillLines.length - 1] += " " + line;
   }
   const softwareSkills = (sections.education || [])
@@ -163,7 +163,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   let experience = parseExperience(sections.experience || []);
   if (!experience.length && lines.some(isDateLine)) experience = parseExperience(lines);
 
-  const educationLines = (sections.education || []).filter(x => !/^(credentials recorded|credentials|software|industry engagement):/i.test(x)).map(stripBullet).filter(x => x.length > 4);
+  const educationLines = (sections.education || []).filter(x => !/(credentials recorded|^credentials|^software|^industry engagement):/i.test(x)).map(stripBullet).filter(x => x.length > 4);
   const educationGroups: string[] = [];
   for (const line of educationLines) {
     if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah|certificate|sijil|diploma|bachelor|master|phd|spm|pmr|upsr|stpm)\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
