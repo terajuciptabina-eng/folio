@@ -2,11 +2,11 @@ import type { Portfolio } from "./types";
 
 type JsPdfDoc = {
   setFillColor(r:number,g:number,b:number):void; setTextColor(r:number,g:number,b:number):void;
-  setDrawColor(r:number,g:number,b:number):void; setFont(name:string,style?:string):void;
+  setDrawColor(r:number,g:number,b:number):void; setLineWidth(width:number):void; setPage(page:number):void; setFont(name:string,style?:string):void;
   setFontSize(size:number):void; text(text:string|string[],x:number,y:number,opts?:any):void;
   splitTextToSize(text:string,width:number):string[]; line(x1:number,y1:number,x2:number,y2:number):void;
   roundedRect(x:number,y:number,w:number,h:number,rx:number,ry:number,style:string):void;
-  addPage():void; addImage(data:string,format:string,x:number,y:number,w:number,h:number):void;
+  addPage():void; addImage(data:string,format:string,x:number,y:number,w:number,h:number,alias?:string,compression?:string):void;
   output(type:"blob"):Blob;
 };
 type JsPdfCtor = new (options:any)=>JsPdfDoc;
