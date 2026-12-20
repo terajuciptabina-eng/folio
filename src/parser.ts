@@ -104,7 +104,7 @@ export function parseCV(text: string): Portfolio {
   const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s|]+/i)?.[0] || "";
   const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?/i)?.[0] || "";
 
-  const normalizeSpacedCaps = (value: string) => value.replace(/\b(?:[A-Z]\s+){2,}[A-Z]\b/g, match => match.replace(/\s+/g, "")).replace(/^(BIN|BINTI)([A-Z]{3,})$/i, "$1 $2");
+  const normalizeSpacedCaps = (value: string) => value.replace(/\b(?:[A-Z]\s+){2,}[A-Z]\b/g, match => match.replace(/\s+/g, "")).replace(/^(BINTI|BIN)([A-Z]{3,})$/i, "$1 $2");
   const normalizedLines = lines.map(normalizeSpacedCaps);
   const nameIndex = normalizedLines.findIndex(l => /\b(BIN|BINTI)\b/i.test(l) && /^[A-Z][A-Z .'-]{4,}$/i.test(l));
   const preceding = nameIndex > 0 ? normalizedLines[nameIndex - 1] : "";
@@ -268,10 +268,21 @@ export async function readCV(file: File): Promise<string> {
         for (const item of column) {
           let row = rows.find(candidate => Math.abs(candidate.y - item.y) <= 2.5);
           if (!row) { row = { y: item.y, parts: [] }; rows.push(row); }
-          row.parts.push({ x: item.x, text: item.text });
+          row.parts.push({ x: item.x, width: item.width, text: item.text });
         }
         rows.sort((a, b) => b.y - a.y);
-        return rows.map(row => row.parts.sort((a, b) => a.x - b.x).map(part => part.text).join(" ").replace(/\s+/g, " ").trim()).filter(Boolean);
+        return rows.map(row => {
+          const parts = row.parts.sort((a, b) => a.x - b.x);
+          const gaps = parts.slice(1).map((part, index) => part.x - (parts[index].x + parts[index].width)).filter(gap => gap > 0);
+          const typicalGap = gaps.length ? gaps.slice().sort((a, b) => a - b)[Math.floor(gaps.length / 2)] : 0;
+          return parts.map((part, index) => {
+            if (!index) return part.text;
+            const previous = parts[index - 1];
+            const gap = part.x - (previous.x + previous.width);
+            const wordGap = Math.max(typicalGap * 1.65, Math.min(previous.width, part.width) * 0.48, 2.5);
+            return (gap > wordGap ? " " : "") + part.text;
+          }).join("").replace(/\s+/g, " ").trim();
+        }).filter(Boolean);
       };
       pages.push(columns.flatMap(readColumn).join("\n"));
     }
