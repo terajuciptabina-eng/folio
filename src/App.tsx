@@ -317,8 +317,8 @@ export default function App() {
       {authMode!=="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode(authMode==="register"?"login":"register")}>{authMode==="register"?"Already have an account? Sign in":"New to Folio? Create an account"}</button>}
       {authMode==="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("login")}>Back to sign in</button>}
     </section></div>}
-    {showPremium&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowPremium(false)}><section className="account-modal premium-modal" role="dialog" aria-modal="true" aria-labelledby="premium-title" onClick={e=>e.stopPropagation()}>
-      <button className="modal-close" type="button" onClick={()=>setShowPremium(false)} aria-label="Close">×</button>
+    {showPremium&&<div className="modal-backdrop" role="presentation" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);}}><section className="account-modal premium-modal" role="dialog" aria-modal="true" aria-labelledby="premium-title" onClick={e=>e.stopPropagation()}>
+      <button className="modal-close" type="button" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);}} aria-label="Close">×</button>
       <div className="eyebrow">CHOOSE YOUR FOLIO ACCESS</div><h2 id="premium-title">Keep it free.<br/>Or unlock more.</h2>
       <p className="modal-note">Your published digital portfolio and shareable link are free to keep live. Choose a subscription only when you want to edit or save a PDF.</p>
       <div className="premium-price">RM9.90 <span>/ 30 days</span></div>
