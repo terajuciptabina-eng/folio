@@ -161,8 +161,14 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   if (!name || /^your name$/i.test(name)) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon dipaparkan dengan jelas pada bahagian atas CV.");
 
   // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
-  const beginsWithSectionHeading = (line: string) => Object.values(headingAliases).flat().some(alias =>
-    new RegExp("^\\\\s*" + alias.split(/\\s+/).map(part => part.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const headlineCandidates = lines.filter(l =>
+  const beginsWithSectionHeading = (line: string) => {
+    const value = line.trim().toLowerCase();
+    return Object.values(headingAliases).flat().some(alias => {
+      const heading = alias.toLowerCase();
+      return value === heading || value.startsWith(heading + " ") || value.startsWith(heading + ":");
+    });
+  };
+  const headlineCandidates = lines.filter(l =>
     l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
     !isBullet(l) && !isLikelyHeading(l) &&")).join("\\\\s+") + "(?=$|\\\\s|:)", "i").test(line)
   );
