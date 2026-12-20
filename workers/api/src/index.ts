@@ -39,9 +39,9 @@ export default {
       if (new TextEncoder().encode(contentText).length > 1_000_000) return json({ error: "Portfolio content exceeds the 1 MB limit." }, 413, origin);
       try {
         const id = crypto.randomUUID();
-        await env.DB.prepare("INSERT INTO portfolios (id, slug, name, content, published, created_at, updated_at) VALUES (?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
+        await env.DB.prepare("INSERT INTO portfolios (id, slug, name, content, published, created_at, updated_at) VALUES (?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) ON CONFLICT(slug) DO UPDATE SET name=excluded.name, content=excluded.content, published=1, updated_at=CURRENT_TIMESTAMP")
           .bind(id, slug, name, contentText).run();
-        return json({ id, slug, url: env.PUBLIC_BASE_URL + "/" + slug, published: true }, 201, origin);
+        return json({ id, slug, url: env.PUBLIC_BASE_URL + "/" + slug, published: true }, 200, origin);
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
         if (/unique|constraint/i.test(message)) return json({ error: "That portfolio address is already in use." }, 409, origin);
