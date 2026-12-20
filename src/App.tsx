@@ -178,7 +178,7 @@ export default function App() {
 
   async function handleFile(file?:File) {
     if(!file)return;
-    setBusy(true);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
+    setBusy(true);setAutoPublishAfterUpload(false);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
       const text=await readCV(file);
       const [extractedPhoto, detectedName]=await Promise.all([extractCVPhoto(file),extractCVName(file,text)]);
