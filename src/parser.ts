@@ -5,16 +5,16 @@ const isContact = (s: string) => /@|linkedin\.com|\+?\d[\d\s().-]{7,}\d/i.test(s
 const slugify = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "my-portfolio";
 
 const headingAliases: Record<string, string[]> = {
-  summary: ["summary", "professional summary", "profile", "professional profile", "about", "about me", "career profile", "executive summary", "objective", "career objective"],
-  experience: ["experience", "work experience", "professional experience", "employment history", "career history", "work history", "professional background", "employment experience"],
-  skills: ["skills", "key skills", "core skills", "technical skills", "technical skill", "personal skill", "personal skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency"],
-  education: ["education", "previous education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications"],
-  projects: ["projects", "selected projects", "project experience", "selected project experience", "portfolio", "key projects"],
-  certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials"],
-  courses: ["courses attended", "courses", "workshops", "professional development"],
-  languages: ["languages", "language proficiency"],
-  achievements: ["achievements", "awards", "honours", "honors", "awards and achievements"],
-  ignored: ["contact", "contact details", "reference", "references", "referees", "personal details"]
+  summary: ["summary", "professional summary", "profile", "professional profile", "about", "about me", "career profile", "executive summary", "objective", "career objective", "ringkasan", "profil", "profil profesional", "tentang saya", "matlamat kerjaya"],
+  experience: ["experience", "work experience", "professional experience", "employment history", "career history", "work history", "professional background", "employment experience", "pengalaman", "pengalaman kerja", "pengalaman profesional", "sejarah pekerjaan"],
+  skills: ["skills", "key skills", "core skills", "technical skills", "technical skill", "personal skill", "personal skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency", "kemahiran", "kemahiran utama", "kemahiran teknikal", "kompetensi", "kepakaran"],
+  education: ["education", "previous education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications", "pendidikan", "kelayakan akademik", "latar belakang pendidikan"],
+  projects: ["projects", "selected projects", "project experience", "selected project experience", "portfolio", "key projects", "projek", "projek terpilih", "portfolio projek"],
+  certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials", "certification", "pensijilan", "sijil", "lesen profesional", "kelayakan profesional"],
+  courses: ["courses attended", "courses", "workshops", "professional development", "kursus", "latihan", "bengkel"],
+  languages: ["languages", "language proficiency", "bahasa", "penguasaan bahasa"],
+  achievements: ["achievements", "awards", "honours", "honors", "awards and achievements", "pencapaian", "anugerah", "pengiktirafan"],
+  ignored: ["contact", "contact details", "reference", "references", "referees", "personal details", "hubungi", "maklumat peribadi", "rujukan", "pengadil"]
 };
 const normalHeading = (s: string) => clean(s).toLowerCase().replace(/[:|•·]/g, "").replace(/\s+/g, " ").trim();
 const headingKind = (line: string) => {
@@ -100,7 +100,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
   return records;
 }
 
-export function parseCV(text: string): Portfolio {
+export function parseCV(text: string, detectedName = ""): Portfolio {
   // Keep original spacing for name recovery: clean() collapses the double-space
   // word boundaries used by letter-spaced PDF headings/names.
   const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -113,8 +113,8 @@ export function parseCV(text: string): Portfolio {
 
   // parseCV deliberately does not guess a name from the whole document.
   // Reference contacts and referees can contain perfectly valid human names.
-  const rawName = "Your Name";
-  const name = rawName;
+  const name = clean(detectedName);
+  if (!name || /^your name$/i.test(name)) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon dipaparkan dengan jelas pada bahagian atas CV.");
 
   // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
   const headlineCandidates = lines.filter(l =>
@@ -162,7 +162,7 @@ export function parseCV(text: string): Portfolio {
   const projects = (sections.projects || []).map(stripBullet).filter(x => x.length > 5).slice(0, 12).map(name => ({ name, description: "" }));
   const credentials = (sections.certifications || []).map(stripBullet).filter(x => x.length > 4);
   const languageSkills = (sections.languages || []).map(stripBullet).filter(x => x.length > 1);
-  const enrichedSkills = [...new Set([...skills, ...credentials.map(x => "Certification: " + x), ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
+  const enrichedSkills = [...new Set([...skills, ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
 
   const upper = text.toLowerCase();
   const template: Portfolio["template"] =
@@ -171,7 +171,7 @@ export function parseCV(text: string): Portfolio {
     /software engineer|software developer|programming|javascript|python|full[- ]stack developer/.test(upper) ? "developer" :
     "professional";
 
-  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, achievements, skills: enrichedSkills, experience, education: [...education, ...credentials.map(x => "Certification: " + x)].slice(0, 20), courses, projects, sourceText: text, slug: slugify(name), template };
+  return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, achievements, skills: enrichedSkills, experience, education: education.slice(0, 20), courses, projects, sourceText: text, slug: slugify(name), template };
 }
 
 
@@ -365,9 +365,10 @@ export async function readCV(file: File): Promise<string> {
           }).join("").replace(/\s+/g, " ").trim();
         }).filter(Boolean);
       };
-      pages.push(columns.flatMap(readColumn).join("\n"));
+      // Preserve column boundaries so sidebar text is not silently fused into the main column.
+      pages.push(columns.map(readColumn).filter(column => column.length).map(column => column.join("\n")).join("\n\n"));
     }
-    return pages.join("\n\n");
+    return pages.map((page, index) => "\n[[FOLIO_PAGE_" + (index + 1) + "]]\n" + page).join("\n");
   }
   if (file.name.toLowerCase().endsWith(".docx")) {
     const mammoth = await import("mammoth");
