@@ -104,14 +104,16 @@ export function parseCV(text: string): Portfolio {
   const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s|]+/i)?.[0] || "";
   const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?/i)?.[0] || "";
 
-  const normalizeSpacedCaps = (value: string) => value.replace(/\b(?:[A-Z]\s+){2,}[A-Z]\b/g, match => match.replace(/\s+/g, "")).replace(/^(BINTI|BIN)([A-Z]{3,})$/i, "$1 $2");
+  const normalizeSpacedCaps = (value: string) => value
+    .replace(/(?:^|\s)(?:[A-Z] ){2,}[A-Z](?=\s|$)/g, token => token.replace(/\s+/g, "").trim())
+    .replace(/^(BINTI|BIN)([A-Z]{3,})$/i, "$1 $2");
   const normalizedLines = lines.map(normalizeSpacedCaps);
   const nameIndex = normalizedLines.findIndex(l => /\b(BIN|BINTI)\b/i.test(l) && /^[A-Z][A-Z .'-]{4,}$/i.test(l));
   const preceding = nameIndex > 0 ? normalizedLines[nameIndex - 1] : "";
   const nameCandidates = normalizedLines.filter(l => /^[A-Z][A-Z .'-]{5,}$/.test(l) && !isContact(l) && l.split(/\s+/).length >= 2 && l.length <= 70 && !isLikelyHeading(l));
   const joined = nameIndex >= 0 && /^[A-Z][A-Z .'-]{4,}$/.test(preceding) ? preceding + " " + normalizedLines[nameIndex] : "";
   const rawName = clean(joined || nameCandidates[0] || normalizedLines.find(l => l.length <= 55 && !isContact(l) && !isLikelyHeading(l)) || "Your Name");
-  const name = rawName.replace(/\b([A-Z])([A-Z]+)\b/g, word => word.charAt(0) + word.slice(1).toLowerCase()).replace(/\b(bin|binti)\b/gi, match => match.charAt(0).toUpperCase() + match.slice(1).toLowerCase());
+  const name = rawName.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (_match, separator, letter) => separator + letter.toUpperCase());
 
   const headline = lines.find(l => l !== name && l.length >= 8 && l.length <= 100 && !isContact(l) &&
     /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)) || "Professional Portfolio";
