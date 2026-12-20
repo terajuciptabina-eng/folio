@@ -317,6 +317,31 @@ export default function App() {
       clone.style.cssText+=";width:794px;max-width:794px;min-width:794px;margin:0;border-radius:0;box-shadow:none;";
       exportHost.appendChild(clone);document.body.appendChild(exportHost);
       await Promise.all(Array.from(clone.querySelectorAll("img")).map(img=>img.decode().catch(()=>undefined)));
+      // Use html2canvas's standards-based renderer instead of SVG foreignObject.
+      // Safari/iOS is unreliable when foreignObject contains template-specific CSS.
+      // Creative's root radial gradient is rasterised at the export dimensions so
+      // the visual treatment is retained without passing a CSS radial gradient to
+      // html2canvas's CSS image parser.
+      if(clone.classList.contains("template-creative")){
+        const backgroundCanvas=document.createElement("canvas");
+        backgroundCanvas.width=794;
+        backgroundCanvas.height=Math.max(clone.scrollHeight,clone.offsetHeight,1123);
+        const context=backgroundCanvas.getContext("2d");
+        if(!context)throw new Error("Unable to prepare the Creative template background.");
+        context.fillStyle="#211329";
+        context.fillRect(0,0,backgroundCanvas.width,backgroundCanvas.height);
+        const centerX=backgroundCanvas.width*.85;
+        const centerY=backgroundCanvas.width*.1;
+        const gradient=context.createRadialGradient(centerX,centerY,0,centerX,centerY,backgroundCanvas.width*.3);
+        gradient.addColorStop(0,"rgba(255,150,126,0.11)");
+        gradient.addColorStop(1,"rgba(255,150,126,0)");
+        context.fillStyle=gradient;
+        context.fillRect(0,0,backgroundCanvas.width,backgroundCanvas.height);
+        clone.style.backgroundColor="#211329";
+        clone.style.backgroundImage="url("+backgroundCanvas.toDataURL("image/png")+")";
+        clone.style.backgroundSize="100% 100%";
+        clone.style.backgroundRepeat="no-repeat";
+      }
       // Preserve the original two-column card design, but group each grid row as
       // one indivisible PDF unit. html2pdf does not reliably keep CSS Grid items intact.
       const wrapGridRows=(selector:string)=>{
@@ -357,7 +382,7 @@ export default function App() {
       const blob:Blob=await win.html2pdf().set({
         margin:0,filename,
         image:{type:"jpeg",quality:0.98},
-        html2canvas:{scale:1.4,useCORS:true,allowTaint:false,foreignObjectRendering:true,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
+        html2canvas:{scale:1.4,useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
         pagebreak:{mode:["css","legacy"],avoid:[".pdf-grid-row",".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
       }).from(clone).outputPdf("blob");
