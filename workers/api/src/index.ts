@@ -862,6 +862,14 @@ export default {
     // Published portfolio URLs are rendered directly by the Worker.
     // This avoids SPA fallback routing the public URL back to the homepage.
     if ((req.method === "GET" || req.method === "HEAD") && path !== "/" && !path.startsWith("/assets/") && !path.includes(".")) {
+      // Let the React application render public Digital CVs too. The workspace
+      // preview and public page must use the exact same PortfolioPreview component.
+      // The React route fetches the published record from /api/portfolio/:slug.
+      const appUrl = new URL(req.url);
+      appUrl.pathname = "/";
+      appUrl.search = "";
+      const appRequest = new Request(appUrl.toString(), { method: req.method, headers: req.headers });
+      return env.ASSETS.fetch(appRequest);
       const slug = path.slice(1);
       if (!/^[a-z0-9-]{1,48}$/.test(slug)) return new Response("Not found", { status: 404 });
       try {
