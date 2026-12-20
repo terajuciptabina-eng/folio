@@ -479,17 +479,11 @@ export default {
         const account = await currentAccount(req, env);
         let existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
           .first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
-        // A name-based URL may already belong to another published CV. An anonymous
-        // first-time publish must still succeed: allocate a fresh public slug instead
-        // of treating the collision as a paid update to the existing portfolio.
+        // Never invent a random suffix for a professional portfolio URL.
+        // If the canonical name-based slug is already occupied, preserve the
+        // existing record and ask for an explicit, user-chosen address instead.
         if (existing && !account) {
-          const baseSlug = slug.slice(0, 40) || "portfolio";
-          for (let attempt = 0; attempt < 8 && existing; attempt++) {
-            slug = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
-            existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
-              .first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
-          }
-          if (existing) return json({ error: "Unable to generate an available portfolio link. Please try again." }, 409, origin);
+          return json({ error: "This portfolio address is already in use. Choose a different portfolio name to create a clean public link." }, 409, origin);
         }
         if (existing) {
           if (!account) return json({ error: "Sign in and subscribe to update a published portfolio." }, 401, origin);
