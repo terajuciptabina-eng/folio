@@ -87,6 +87,7 @@
 .premium-modal ul{padding-left:19px;margin:0 0 22px;color:#4c5b50;font-size:13px;line-height:2}
 .premium-modal li::marker{color:#7f9b61}
 .modal-note{font-size:11px!important;text-align:center;margin:14px 0 0!important}
+.billing-error{margin:12px 0 0;padding:12px 14px;border:1px solid #e6b5ad;border-radius:9px;background:#fff1ee;color:#8a3026;font-size:12px;line-height:1.55;text-align:left;overflow-wrap:anywhere}
 @media(max-width:650px){.nav-account{gap:10px}.nav-note{display:none}.account-email{max-width:105px;font-size:9px}.account-modal{padding:28px 22px}.account-modal h2{font-size:29px}}
 
 
