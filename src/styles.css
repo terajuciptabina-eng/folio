@@ -203,3 +203,17 @@
   .template-option-copy strong{font-size:12px}
   .template-option-copy small{font-size:9px}
 }
+
+/* A4 export for the current live-preview markup (including iOS Safari print). */
+@media print{
+  .nav,.public-nav,.hero,.workspace-head,.editor,.actions,.published,.how,footer,.public-footer,.auto-template-note,.template-picker{display:none!important}
+  .shell{display:block!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important}
+  .workspace{display:block!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important}
+  .live-preview{display:block!important;width:100%!important;max-width:none!important;min-width:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;break-inside:auto!important}
+  .live-preview-top,.live-hero,.live-stats,.live-section-head,.live-work-card,.live-career-row,.live-contact,.live-preview-foot{break-inside:avoid!important;page-break-inside:avoid!important}
+  .live-section{break-inside:auto!important;page-break-inside:auto!important;padding-top:8mm!important;padding-bottom:8mm!important}
+  .live-hero{min-height:0!important;padding-top:14mm!important;padding-bottom:14mm!important}
+  .live-portrait{break-inside:avoid!important}
+  .live-contact{break-inside:avoid!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+  a{color:inherit!important;text-decoration:none!important}
+}
