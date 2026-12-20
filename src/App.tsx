@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, Copy, Download, Globe2, LoaderCircle, Share2, Sparkles, UploadCloud } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, Globe2, LoaderCircle, Share2, Sparkles, UploadCloud, Menu, X } from "lucide-react";
 import { extractCVName, extractCVPhoto, parseCV, readCV } from "./parser";
 import type { Portfolio } from "./types";
 import { createPortfolioPdf } from "./pdf-export";
@@ -120,6 +120,7 @@ export default function App() {
   const [myPortfolios,setMyPortfolios]=useState<Array<{slug:string;name:string;updatedAt:string;content:Portfolio}>>([]);
   const [portfoliosLoading,setPortfoliosLoading]=useState(false);
   const [portfoliosError,setPortfoliosError]=useState("");
+  const [mobileNavOpen,setMobileNavOpen]=useState(false);
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
   // Single source of truth for editor preview, published Digital CV and PDF export.
@@ -336,7 +337,7 @@ export default function App() {
     {!publicLoading&&portfolio&&<><PortfolioPreview data={portfolio} showShare/><footer className="public-footer"><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer></>}
   </main>;
   return <main className="shell">
-    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><div className="nav-account"><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>document.getElementById("my-portfolios")?.scrollIntoView({behavior:"smooth"})}>My portfolios</button><span className={`plan-status ${premium?"is-premium":"is-free"}`}>{premium?"PREMIUM":"FREE"}{premium&&premiumExpiresAt&&<small>Until {new Date(premiumExpiresAt.replace(" ","T")+"Z").toLocaleDateString()}</small>}</span><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>void signOut()}>Sign out</button></>:<button className="nav-link" onClick={()=>setAuthMode("login")}>Sign in</button>}</div></nav>
+    <nav className="nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><button type="button" className="mobile-nav-toggle" aria-label={mobileNavOpen?"Close navigation":"Open navigation"} aria-expanded={mobileNavOpen} aria-controls="folio-account-navigation" onClick={()=>setMobileNavOpen(v=>!v)}>{mobileNavOpen?<X size={21}/>:<Menu size={21}/>}</button><div id="folio-account-navigation" className={`nav-account${mobileNavOpen?" is-open":""}`}><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>{setMobileNavOpen(false);document.getElementById("my-portfolios")?.scrollIntoView({behavior:"smooth"});}}>My portfolios</button><span className={`plan-status ${premium?"is-premium":"is-free"}`}>{premium?"PREMIUM":"FREE"}{premium&&premiumExpiresAt&&<small>Until {new Date(premiumExpiresAt.replace(" ","T")+"Z").toLocaleDateString()}</small>}</span><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>{setMobileNavOpen(false);void signOut();}}>Sign out</button></>:<button className="nav-link" onClick={()=>{setMobileNavOpen(false);setAuthMode("login");}}>Sign in</button>}</div></nav>
     <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically. Publish and share your portfolio for free. Subscribe only when you want to edit it or save a PDF.</p>
       <label className="upload-card" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void handleFile(e.dataTransfer.files[0]);}}>
         <input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>void handleFile(e.target.files?.[0])}/>
