@@ -243,7 +243,7 @@ export default function App() {
     </section>
     {account&&<section className="my-portfolios" id="my-portfolios">
       <div className="my-portfolios-head"><div><div className="eyebrow">YOUR FOLIO LIBRARY</div><h2>My portfolios</h2><p>Return to a portfolio you've already created.</p></div><span className="portfolio-count">{myPortfolios.length} {myPortfolios.length===1?"PORTFOLIO":"PORTFOLIOS"}</span></div>
-      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Open editor</button></div></article>)}</div>}
+      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Open portfolio</button></div></article>)}</div>}
     </section>}
     {portfolio&&<section className="workspace">
       <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!account){setAuthMode("login");return;}if(!premium){setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":premium?"Edit details":"Unlock editing"}</button></div>
@@ -321,7 +321,7 @@ export default function App() {
       <div className="premium-price">RM9.90 <span>/ 30 days</span></div>
       <ul><li>Edit every section of your portfolio</li><li>Save your portfolio as an A4 PDF</li><li>Update your published portfolio</li><li>Your published portfolio stays public and free to view, even after the subscription expires</li></ul>
       <button className="primary modal-submit" disabled={billingBusy||!account} onClick={()=>void startPremium()}>{billingBusy?"Preparing checkout…":"Continue to ToyyibPay"}</button>
-      <p className="modal-note">Manual renewal. Your Premium access lasts 30 days after payment is verified.</p>
+      <p className="modal-note">Manual renewal. Your subscription lasts 30 days after payment is verified.</p>
     </section></div>}
   </main>;
 }
