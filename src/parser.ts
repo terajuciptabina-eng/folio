@@ -27,20 +27,8 @@ function collectSections(lines: string[]) {
     .sort((a, b) => b.alias.length - a.alias.length);
   const splitHeading = (line: string) => {
     for (const entry of headingNames) {
-      const escaped = entry.alias.replace(/[.*+?^${}()|[\]\\]/g, "\\function collectSections(lines: string[]) {
-  const result: Record<string, string[]> = {};
-  let current = "";
-  for (const raw of lines) {
-    const line = clean(raw);
-    if (!line) continue;
-    const heading = headingKind(line);
-    if (heading) { current = heading; result[current] ||= []; continue; }
-    if (/^(references available upon request|referees available upon request)$/i.test(line)) { current = ""; continue; }
-    if (current) (result[current] ||= []).push(line);
-  }
-  return result;
-}").replace(/\\s+/g, "\\\\s+");
-      const match = new RegExp("(^|\\\\s)(" + escaped + ")(?=$|\\\\s|:)", "i").exec(line);
+      const escaped = entry.alias.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+      const match = new RegExp("(^|\\s)(" + escaped + ")(?=$|\\s|:)", "i").exec(line);
       if (!match) continue;
       const headingText = match[2];
       // Embedded headings in exported PDFs are commonly uppercase and share a visual row
