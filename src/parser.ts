@@ -7,8 +7,8 @@ const slugify = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0
 const headingAliases: Record<string, string[]> = {
   summary: ["summary", "professional summary", "profile", "professional profile", "about", "about me", "career profile", "executive summary", "objective", "career objective", "ringkasan", "profil", "profil profesional", "tentang saya", "matlamat kerjaya"],
   experience: ["experience", "work experience", "professional experience", "employment history", "career history", "work history", "professional background", "employment experience", "pengalaman", "pengalaman kerja", "pengalaman profesional", "sejarah pekerjaan"],
-  skills: ["skills", "key skills", "core skills", "technical skills", "technical skill", "personal skill", "personal skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency", "kemahiran", "kemahiran utama", "kemahiran teknikal", "kompetensi", "kepakaran"],
-  education: ["education", "previous education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications", "pendidikan", "kelayakan akademik", "latar belakang pendidikan"],
+  skills: ["skills", "key skills", "core skills", "technical skills", "technical skill", "personal skill", "personal skills", "core competencies", "competencies", "areas of expertise", "expertise", "core capabilities", "strengths", "software", "technical proficiency", "bim delivery & technical scope", "technical scope", "kemahiran", "kemahiran utama", "kemahiran teknikal", "kompetensi", "kepakaran"],
+  education: ["education", "previous education", "educational background", "academic background", "qualifications", "academic qualifications", "education and qualifications", "education, credentials & software", "pendidikan", "kelayakan akademik", "latar belakang pendidikan"],
   projects: ["projects", "selected projects", "project experience", "selected project experience", "portfolio", "key projects", "projek", "projek terpilih", "portfolio projek"],
   certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials", "certification", "pensijilan", "sijil", "lesen profesional", "kelayakan profesional"],
   courses: ["courses attended", "courses", "workshops", "professional development", "kursus", "latihan", "bengkel"],
@@ -152,13 +152,13 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
     if (isBullet(line) || !skillLines.length) skillLines.push(stripBullet(line));
     else skillLines[skillLines.length - 1] += " " + line;
   }
-  const skills = [...new Set(skillLines.flatMap(line => line.split(/[,;|•]/).map(clean))
+  const skills = [...new Set([...skillLines.flatMap(line => line.split(/[,;|•]/).map(clean)), ...(sections.education || []).filter(x => /^software:/i.test(x)).map(x => clean(x.replace(/^software:\s*/i, ""))).flatMap(line => line.split(/[·,;|]/).map(clean))]
     .filter(line => line.length >= 2 && line.length <= 90 && !isLikelyHeading(line)))].slice(0, 30);
 
   let experience = parseExperience(sections.experience || []);
   if (!experience.length && lines.some(isDateLine)) experience = parseExperience(lines);
 
-  const educationLines = (sections.education || []).map(stripBullet).filter(x => x.length > 4);
+  const educationLines = (sections.education || []).filter(x => !/^(credentials recorded|credentials|software|industry engagement):/i.test(x)).map(stripBullet).filter(x => x.length > 4);
   const educationGroups: string[] = [];
   for (const line of educationLines) {
     if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah)\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
@@ -167,7 +167,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   const education = educationGroups.slice(0, 8);
   const courses = [...new Set((sections.courses || []).map(stripBullet).filter(x => x.length > 3))].slice(0, 20);
   const projects = (sections.projects || []).map(stripBullet).filter(x => x.length > 5).slice(0, 12).map(name => ({ name, description: "" }));
-  const credentials = (sections.certifications || []).map(stripBullet).filter(x => x.length > 4);
+  const credentials = [...(sections.certifications || []), ...(sections.education || []).filter(x => /^(credentials recorded|credentials):/i.test(x))].map(stripBullet).filter(x => x.length > 4);
   const languageSkills = (sections.languages || []).map(stripBullet).filter(x => x.length > 1);
   const enrichedSkills = [...new Set([...skills, ...credentials.map(x => "Certification: " + x), ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
 
