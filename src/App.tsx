@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { ArrowRight, Check, Download, FileText, Globe2, LayoutTemplate, LoaderCircle, Sparkles, UploadCloud } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Check, Download, Globe2, LayoutTemplate, LoaderCircle, Sparkles, UploadCloud } from "lucide-react";
 import { parseCV, readCV } from "./parser";
 import type { Portfolio } from "./types";
 
@@ -21,7 +21,7 @@ export default function App() {
   const [name,setName]=useState("");
   const [headline,setHeadline]=useState("");
   const [summary,setSummary]=useState("");
-  const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
+  const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);\n  useEffect(()=>{ const slug=location.pathname.split("/").filter(Boolean)[0]; if(!slug)return; fetch("/api/portfolio/"+encodeURIComponent(slug)).then(r=>r.ok?r.json():null).then(row=>{if(row?.content){const p=row.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPublished(true);setMessage("Portfolio loaded.");}}).catch(()=>{}); },[]);
 
   async function handleFile(file?:File) {
     if(!file)return;
@@ -63,7 +63,7 @@ export default function App() {
       {editing&&<div className="editor"><label>Name<input value={name} onChange={e=>setName(e.target.value)}/></label><label>Professional headline<input value={headline} onChange={e=>setHeadline(e.target.value)}/></label><label>Introduction<textarea value={summary} onChange={e=>setSummary(e.target.value)}/></label><div className="template-picker"><strong>Choose a design (optional)</strong>{templates.map(t=><button key={t.id} className={template===t.id?"template active":"template"} onClick={()=>setTemplate(t.id)}><LayoutTemplate size={16}/><span><b>{t.name}</b><small>{t.desc}</small></span></button>)}</div></div>}
       <PortfolioPreview data={{...portfolio,name,headline,summary,template}}/>
       <div className="actions"><button className="primary" onClick={publish}><Globe2 size={17}/> {published?"Published":"Publish portfolio"} <ArrowRight size={16}/></button><button className="secondary" onClick={download}><Download size={17}/> Export HTML</button></div>
-      {published&&<div className="published"><Check size={17}/><span><b>Portfolio published in this demo.</b><small>folio.hellogomogie.com/{portfolio.slug} — ready for backend publishing integration.</small></span></div>}
+      {published&&<div className="published"><Check size={17}/><span><b>Portfolio published.</b><small><a href={"/"+portfolio.slug}>folio.hellogomogie.com/{portfolio.slug}</a></small></span></div>}
     </section>}
     <section className="how"><div className="eyebrow">THE SIMPLE WAY TO STAND OUT</div><div className="steps"><div><b>01</b><h3>Upload</h3><p>Give Folio your existing CV.</p></div><div><b>02</b><h3>AI creates</h3><p>Your story is organised into a professional portfolio.</p></div><div><b>03</b><h3>Go live</h3><p>Get a shareable digital presence.</p></div></div></section>
     <footer><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer>
