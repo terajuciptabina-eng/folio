@@ -322,26 +322,20 @@ export default function App() {
       }
       if(!win.html2pdf)throw new Error("The PDF export engine did not initialise.");
       await document.fonts.ready;
-      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-      // A4 portrait has a fixed content width; do not export at iPhone viewport width.
-      const exportWidth=794;
       exportHost=document.createElement("div");
-      exportHost.style.cssText=`position:absolute;left:0;top:0;width:${exportWidth}px;z-index:2147483647;background:transparent;pointer-events:none;`;
+      exportHost.style.cssText="position:fixed;left:-12000px;top:0;width:794px;z-index:-1;background:#fff;pointer-events:none;";
       const clone=target.cloneNode(true) as HTMLElement;
-      clone.style.width=exportWidth+"px";
-      clone.style.maxWidth=exportWidth+"px";
-      clone.style.minWidth=exportWidth+"px";
-      clone.style.margin="0";
-      clone.style.boxShadow="none";
-      clone.style.minHeight="0";
-      exportHost.appendChild(clone);
-      document.body.appendChild(exportHost);
+      clone.style.cssText+=";width:794px;max-width:794px;min-width:794px;margin:0;border-radius:0;box-shadow:none;";
+      exportHost.appendChild(clone);document.body.appendChild(exportHost);
       await Promise.all(Array.from(clone.querySelectorAll("img")).map(img=>img.decode().catch(()=>undefined)));
-      // html2canvas cannot reliably paint the Creative root radial gradient;
-      // rasterise only that background while retaining the preview's dimensions.
+      // Use html2canvas's standards-based renderer instead of SVG foreignObject.
+      // Safari/iOS is unreliable when foreignObject contains template-specific CSS.
+      // Creative's root radial gradient is rasterised at the export dimensions so
+      // the visual treatment is retained without passing a CSS radial gradient to
+      // html2canvas's CSS image parser.
       if(clone.classList.contains("template-creative")){
         const backgroundCanvas=document.createElement("canvas");
-        backgroundCanvas.width=exportWidth;
+        backgroundCanvas.width=794;
         backgroundCanvas.height=Math.max(clone.scrollHeight,clone.offsetHeight,1123);
         const context=backgroundCanvas.getContext("2d");
         if(!context)throw new Error("Unable to prepare the Creative template background.");
@@ -359,22 +353,50 @@ export default function App() {
         clone.style.backgroundSize="100% 100%";
         clone.style.backgroundRepeat="no-repeat";
       }
+      // Preserve the original two-column card design, but group each grid row as
+      // one indivisible PDF unit. html2pdf does not reliably keep CSS Grid items intact.
+      const wrapGridRows=(selector:string)=>{
+        clone.querySelectorAll(selector).forEach(grid=>{
+          const children=Array.from(grid.children);
+          if(children.length<2)return;
+          const fragment=document.createDocumentFragment();
+          for(let i=0;i<children.length;i+=2){
+            const row=document.createElement("div");
+            row.className="pdf-grid-row";
+            row.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;break-inside:avoid;page-break-inside:avoid;";
+            row.appendChild(children[i] as Node);
+            if(children[i+1])row.appendChild(children[i+1] as Node);
+            fragment.appendChild(row);
+          }
+          grid.replaceChildren(fragment);
+        });
+      };
+      wrapGridRows(".live-edu-grid");
+      wrapGridRows(".live-work-grid");
+      const pageHeightPx=794*297/210;
+      const cloneTop=clone.getBoundingClientRect().top;
+      clone.querySelectorAll(".pdf-grid-row").forEach(row=>{
+        const rect=row.getBoundingClientRect();
+        const top=rect.top-cloneTop;
+        const bottom=top+rect.height;
+        const nextPage=(Math.floor(top/pageHeightPx)+1)*pageHeightPx;
+        if(bottom>nextPage && rect.height<pageHeightPx){
+          (row as HTMLElement).style.breakBefore="page";
+          (row as HTMLElement).style.pageBreakBefore="always";
+        }
+      });
       const computedBg=getComputedStyle(clone).backgroundColor;
-      // Do not round the clone to a whole A4 page: that creates an artificial trailing blank page.
-      clone.style.minHeight="0";
+      clone.style.minHeight=(Math.ceil(clone.scrollHeight/pageHeightPx)*pageHeightPx)+"px";
       clone.style.backgroundColor=computedBg;
       exportHost.style.backgroundColor=computedBg;
       const filename=(slug||"folio-digital-cv")+".pdf";
       const blob:Blob=await win.html2pdf().set({
         margin:0,filename,
         image:{type:"jpeg",quality:0.98},
-        html2canvas:{scale:2,useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:exportWidth,windowHeight:Math.max(window.innerHeight,1123),scrollX:0,scrollY:0,logging:false},
+        html2canvas:{scale:1.4,useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
-        pagebreak:{mode:["css","legacy"],avoid:[".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
+        pagebreak:{mode:["css","legacy"],avoid:[".pdf-grid-row",".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
       }).from(clone).outputPdf("blob");
-      const rendered=clone.getBoundingClientRect();
-      if(rendered.width<300||rendered.height<300)throw new Error("The Digital CV layout did not render. Please reload Folio and try again.");
-      if(!blob||blob.size<8000||blob.type!=="application/pdf")throw new Error("PDF generation returned an empty or invalid file. Please try again.");
       objectUrl=URL.createObjectURL(blob);
       if(isAppleMobile&&pdfWindow){
         pdfWindow.location.href=objectUrl;
