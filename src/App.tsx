@@ -358,7 +358,18 @@ export default function App() {
         <label>One qualification per line<textarea rows={4} value={portfolio.education.join("\n")} onChange={e=>setPortfolio({...portfolio,education:e.target.value.split("\n").map(x=>x.trim()).filter(Boolean)})}/></label>
         
       </div>}
-      <div className="auto-template-note"><Check size={15}/> Design automatically selected: <strong>{selected.name}</strong></div>
+      <div className="auto-template-note"><Check size={15}/> Recommended design: <strong>{selected.name}</strong>. You can preview and choose another design below.</div>
+      <section className="template-picker" aria-labelledby="template-picker-title">
+        <div className="template-picker-head"><div><span className="eyebrow">YOUR DESIGN</span><h3 id="template-picker-title">Choose your portfolio template</h3><p>Your CV content stays the same. Only the visual design changes.</p></div><span className="template-current">Selected: {selected.name}</span></div>
+        <div className="template-options">
+          {templates.map(option=><button type="button" key={option.id} className={"template-option "+(template===option.id?"is-selected":"")} aria-pressed={template===option.id} onClick={()=>setTemplate(option.id)}>
+            <span className={"template-swatch swatch-"+option.id} aria-hidden="true"><i/><i/><i/></span>
+            <span className="template-option-copy"><strong>{option.name}</strong><small>{option.desc}</small></span>
+            <span className="template-option-check">{template===option.id?"Selected":"Preview"}</span>
+          </button>)}
+        </div>
+        {published&&!premium&&<p className="template-plan-note">You can preview all four designs. Applying a different design to an already published portfolio is an update and requires Premium.</p>}
+      </section>
       {currentPortfolio&&<PortfolioPreview data={currentPortfolio}/>}
       <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" onClick={download}><Download size={17}/> Save as PDF</button></div>
       {(published||message!=="Your portfolio has been generated.")&&<div className="published" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<div className="published-link"><a className="view-digital-cv" href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))} target="_blank" rel="noreferrer"><Globe2 size={15}/> View your Digital CV <ArrowRight size={14}/></a><small>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</small></div>}</span></div>}
