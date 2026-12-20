@@ -44,7 +44,7 @@ const headingAliases: Record<string, string[]> = {
   certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials", "certification", "pensijilan", "lesen profesional", "kelayakan profesional"],
   courses: ["courses attended", "courses", "workshops", "professional development", "kursus", "latihan", "bengkel"],
   languages: ["languages", "language proficiency", "bahasa", "penguasaan bahasa"],
-  achievements: ["achievements", "awards", "honours", "honors", "awards and achievements", "awards/achievements", "extra-curricular", "extra curricular", "extra-curricular activities", "co-curricular", "pencapaian", "anugerah", "pengiktirafan"],
+  achievements: ["achievements", "awards", "honours", "honors", "awards and achievements", "awards/achievements", "awards/ achievements", "extra-curricular", "extra - curricular", "extra curricular", "extra-curricular activities", "co-curricular", "pencapaian", "anugerah", "pengiktirafan"],
   ignored: ["contact", "contact details", "reference", "references", "referees", "personal details", "hubungi", "maklumat peribadi", "rujukan", "pengadil"]
 };
 const normalHeading = (s: string) => clean(s).toLowerCase().replace(/[:|•·]/g, "").replace(/\s+/g, " ").trim();
