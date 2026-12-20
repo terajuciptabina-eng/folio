@@ -165,6 +165,7 @@ export default {
       return Response.redirect(env.PUBLIC_BASE_URL + "/?verified=1",302);
     }
     if (path === "/api/auth/verification/resend" && req.method === "POST") {
+      if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       let body:{email?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
       const email=String(body.email||"").trim().toLowerCase();
       const account=await env.DB.prepare("SELECT id,full_name,email,email_verified_at FROM accounts WHERE email=? COLLATE NOCASE")
@@ -175,11 +176,12 @@ export default {
           const verifyUrl=env.PUBLIC_BASE_URL+"/api/auth/verify?token="+encodeURIComponent(token);
           await sendAccountEmail(env,account.email,"Verify your Folio email address",
             "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#172638'><h1>Verify your email</h1><p>Hello "+escapeHtml(account.full_name)+",</p><p><a href='"+verifyUrl+"' style='display:inline-block;padding:13px 20px;background:#172638;color:#fff;text-decoration:none;border-radius:7px'>Verify email address</a></p><p>This link expires in 24 hours.</p></div>");
-        }catch{return json({error:"Email delivery is temporarily unavailable. Please try again later."},503,origin);}
+        }catch { /* Keep the response generic to avoid account enumeration. */ }
       }
       return json({message:"If an unverified account exists for that email, a new verification link has been sent."},200,origin);
     }
     if (path === "/api/auth/forgot-password" && req.method === "POST") {
+      if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       let body:{email?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
       const email=String(body.email||"").trim().toLowerCase();
       const account=await env.DB.prepare("SELECT id,full_name,email FROM accounts WHERE email=? COLLATE NOCASE AND email_verified_at IS NOT NULL")
@@ -195,6 +197,7 @@ export default {
       return json({message:"If a verified account exists for that email, password reset instructions have been sent."},200,origin);
     }
     if (path === "/api/auth/reset-password" && req.method === "POST") {
+      if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       let body:{token?:string;password?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
       const token=String(body.token||""),password=String(body.password||"");
       if(!/^[a-f0-9]{64}$/.test(token)||password.length<12||password.length>128)return json({error:"Use a valid reset link and a password of at least 12 characters."},400,origin);
