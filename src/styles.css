@@ -64,3 +64,27 @@
   .theme-professional{background:#fff!important;color:#23333c!important}
   a{color:inherit!important;text-decoration:none!important}
 }
+
+
+/* Folio account and Premium dialogs */
+.nav-account{display:flex;align-items:center;gap:18px;min-width:0}
+.account-email{font-size:11px;color:#68746d;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-link{border:0;background:transparent;color:#45634a;font:600 12px 'DM Sans',sans-serif;cursor:pointer;padding:8px 0}
+.modal-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(13,22,18,.62);display:grid;place-items:center;padding:18px;overflow:auto}
+.account-modal{position:relative;width:min(100%,460px);max-height:calc(100vh - 36px);overflow:auto;background:#fbfbf7;border:1px solid #e4e8df;border-radius:18px;padding:34px;box-shadow:0 24px 90px #0003}
+.account-modal>.eyebrow{justify-content:flex-start}
+.account-modal h2{font-size:34px;line-height:1.08;letter-spacing:-1.4px;margin:14px 0 10px;color:#172638}
+.account-modal>p{font-size:13px;line-height:1.6;color:#707b73;margin:0 0 22px}
+.account-modal form{display:grid;gap:14px}
+.account-modal label{display:grid;gap:6px;font-size:12px;color:#65716a}
+.account-modal input{width:100%;padding:12px;border:1px solid #dce2d8;border-radius:8px;background:#fff;color:#172638;font:14px 'DM Sans',sans-serif}
+.account-modal input:focus{outline:2px solid #a9c78c;border-color:transparent}
+.modal-close{position:absolute;right:17px;top:13px;border:0;background:transparent;font-size:27px;color:#69756e;cursor:pointer}
+.modal-submit{width:100%;justify-content:center;margin-top:6px;min-height:46px}
+.modal-switch{width:100%;margin-top:18px;border:0;background:transparent;color:#55764d;font:600 12px 'DM Sans',sans-serif;cursor:pointer}
+.premium-price{font-size:36px;font-weight:700;letter-spacing:-1.5px;color:#1c2e3e;margin:22px 0}
+.premium-price span{font-size:13px;font-weight:500;letter-spacing:0;color:#748077}
+.premium-modal ul{padding-left:19px;margin:0 0 22px;color:#4c5b50;font-size:13px;line-height:2}
+.premium-modal li::marker{color:#7f9b61}
+.modal-note{font-size:11px!important;text-align:center;margin:14px 0 0!important}
+@media(max-width:650px){.nav-account{gap:10px}.nav-note{display:none}.account-email{max-width:105px;font-size:9px}.account-modal{padding:28px 22px}.account-modal h2{font-size:29px}}
