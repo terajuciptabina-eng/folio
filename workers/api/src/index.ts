@@ -48,8 +48,33 @@ function sessionResponse(data: unknown, token: string | null, status = 200, orig
   if (token === "") headers.append("Set-Cookie", "folio_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
   return new Response(JSON.stringify(data), { status, headers });
 }
-async function callbackHash(secret: string, status: string, orderId: string, refno: string) {
-  return toHex(await crypto.subtle.digest("MD5", encoder.encode(secret + status + orderId + refno + "ok")));
+function md5Hex(input: string) {
+  const bytes = [...encoder.encode(input)], bitLength = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let i=0;i<8;i++) bytes.push(Math.floor(bitLength / Math.pow(256,i)) & 255);
+  const shifts = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const k = Array.from({length:64},(_,i)=>Math.floor(Math.abs(Math.sin(i+1))*4294967296)>>>0);
+  let a0=0x67452301|0,b0=0xefcdab89|0,c0=0x98badcfe|0,d0=0x10325476|0;
+  const rot=(x:number,n:number)=>(x<<n)|(x>>>(32-n));
+  for(let offset=0;offset<bytes.length;offset+=64){
+    const words=new Array<number>(16);
+    for(let i=0;i<16;i++){const p=offset+i*4;words[i]=(bytes[p]|(bytes[p+1]<<8)|(bytes[p+2]<<16)|(bytes[p+3]<<24))|0;}
+    let a=a0,b=b0,c=c0,d=d0;
+    for(let i=0;i<64;i++){
+      let f:number,g:number;
+      if(i<16){f=(b&c)|(~b&d);g=i;}
+      else if(i<32){f=(d&b)|(~d&c);g=(5*i+1)%16;}
+      else if(i<48){f=b^c^d;g=(3*i+5)%16;}
+      else{f=c^(b|~d);g=(7*i)%16;}
+      const next=d;d=c;c=b;b=(b+rot((a+f+k[i]+words[g])|0,shifts[i]))|0;a=next;
+    }
+    a0=(a0+a)|0;b0=(b0+b)|0;c0=(c0+c)|0;d0=(d0+d)|0;
+  }
+  return [a0,b0,c0,d0].map(n=>[0,8,16,24].map(s=>((n>>>s)&255).toString(16).padStart(2,"0")).join("")).join("");
+}
+function callbackHash(secret: string, status: string, orderId: string, refno: string) {
+  return md5Hex(secret + status + orderId + refno + "ok");
 }
 
 export default {
@@ -162,13 +187,10 @@ export default {
       const receivedHash = String(form.get("hash") || "");
       if (!/^[123]$/.test(status) || !orderId || !refno || !billCode) return new Response("Invalid callback", { status: 400 });
       const expected = await callbackHash(env.TOYYIBPAY_SECRET_KEY, status, orderId, refno);
-      if (receivedHash.length !== expected.length || !crypto.subtle.timingSafeEqual) {
-        if (receivedHash !== expected) return new Response("Invalid signature", { status: 403 });
-      } else {
-        const a = encoder.encode(receivedHash), b = encoder.encode(expected);
-        let diff = 0; for (let i=0;i<a.length;i++) diff |= a[i] ^ b[i];
-        if (diff !== 0) return new Response("Invalid signature", { status: 403 });
-      }
+      if (receivedHash.length !== expected.length) return new Response("Invalid signature", { status: 403 });
+      const signatureA = encoder.encode(receivedHash), signatureB = encoder.encode(expected);
+      let signatureDiff = 0; for (let i=0;i<signatureA.length;i++) signatureDiff |= signatureA[i] ^ signatureB[i];
+      if (signatureDiff !== 0) return new Response("Invalid signature", { status: 403 });
       const payment = await env.DB.prepare("SELECT id,account_id,amount_sen,status,bill_code FROM payments WHERE order_id=?")
         .bind(orderId).first<{id:string;account_id:string;amount_sen:number;status:string;bill_code:string|null}>();
       if (!payment || payment.bill_code !== billCode) return new Response("Payment reference not found", { status: 404 });
