@@ -163,6 +163,14 @@ export default function App() {
       sessionStorage.removeItem("folio_pending_publish");
       const publishedPortfolio={...publishContent,slug:publishedSlug};
       setPortfolio(publishedPortfolio);setPublished(true);setEditing(false);
+      if(account){
+        try{
+          const libraryResponse=await fetch("/api/portfolios");
+          const libraryData:any=await libraryResponse.json();
+          if(libraryResponse.ok)setMyPortfolios(Array.isArray(libraryData.portfolios)?libraryData.portfolios:[]);
+          else setPortfoliosError(libraryData.error||"Unable to refresh your portfolio library.");
+        }catch{setPortfoliosError("Your portfolio is live, but the library could not refresh. Reload My Portfolios to try again.");}
+      }
       setMessage("Your portfolio is live.");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to publish this portfolio.");}
     finally {setBusy(false);}
