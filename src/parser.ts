@@ -1,6 +1,16 @@
 import type { Portfolio } from "./types";
 
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+
+// Some designed PDFs encode a name as individually spaced glyphs
+// (for example "N U R  S Y U H A D A"). Preserve the wider gaps between
+// words while joining the letters inside each word.
+export const normalizeHeaderNameSpacing = (value: string) => {
+  const raw = value.trim();
+  if (!/(?:^|\\s)(?:\\p{L}\\s+){2,}\\p{L}/u.test(raw)) return clean(raw);
+  return raw.split(/\\s{2,}/).map(part => part.replace(/\\s+/g, "")).filter(Boolean).join(" ");
+};
+
 const isContact = (s: string) => /@|linkedin\.com|\+?\d[\d\s().-]{7,}\d/i.test(s);
 const slugify = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "my-portfolio";
 
@@ -253,7 +263,7 @@ export async function extractCVName(file: File, extractedText = ""): Promise<str
     const orderedRows = rows.sort((x, y) => x.y - y.y).map(row => ({
       y: row.y,
       size: row.size,
-      text: clean(row.parts.sort((x, y) => x.x - y.x).map(part => part.text).join(" "))
+      text: normalizeHeaderNameSpacing(row.parts.sort((x, y) => x.x - y.x).map(part => part.text).join(" "))
     }));
     const candidates = orderedRows.map((row, index) => {
       const next = orderedRows[index + 1];
