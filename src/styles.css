@@ -17,3 +17,14 @@
   .monogram{display:none}
   .preview-top{font-size:8px}
 }
+
+/* Standalone published portfolio page */
+.public-shell{max-width:1100px;margin:0 auto;padding:28px 32px 50px;min-height:100vh}
+.public-nav{height:58px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e2e0d9;margin-bottom:28px;color:#758078;font:10px 'DM Mono',monospace;letter-spacing:1px}
+.public-shell>.preview{margin:0 auto;max-width:100%}
+.public-state{min-height:55vh;display:grid;align-content:center;justify-items:center;text-align:center;color:#66716f;gap:12px}
+.public-state h1{color:#172638;margin:0;font-size:clamp(28px,5vw,44px)}
+.public-state p{max-width:440px;line-height:1.7}
+.public-state a{color:#4e7050}
+.public-footer{margin-top:24px}
+@media(max-width:650px){.public-shell{padding:14px 12px 30px}.public-nav{height:52px;margin-bottom:16px}.public-nav>span{font-size:8px}.public-shell>.preview{border-radius:14px}}
