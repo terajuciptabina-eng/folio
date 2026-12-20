@@ -290,7 +290,7 @@ export async function readCV(file: File): Promise<string> {
             const previous = parts[index - 1];
             const gap = part.x - (previous.x + previous.width);
             const wordGap = Math.max(typicalGap * 1.65, Math.min(previous.width, part.width) * 0.48, 2.5);
-            return (gap > wordGap ? " " : "") + part.text;
+            return (gap > wordGap ? "  " : " ") + part.text;
           }).join("").replace(/\s+/g, " ").trim();
         }).filter(Boolean);
       };
