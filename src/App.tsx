@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, Copy, Download, Globe2, LoaderCircle, Share2, Sparkles, UploadCloud, Menu, X } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, Globe2, LoaderCircle, Share2, Sparkles, UploadCloud, Menu, X, Trash2 } from "lucide-react";
 import { extractCVName, extractCVPhoto, parseCV, readCV } from "./parser";
 import type { Portfolio } from "./types";
 import { createPortfolioPdf } from "./pdf-export";
@@ -121,6 +121,7 @@ export default function App() {
   const [portfoliosLoading,setPortfoliosLoading]=useState(false);
   const [portfoliosError,setPortfoliosError]=useState("");
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
+  const [deletingSlug,setDeletingSlug]=useState<string|null>(null);
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
   // Single source of truth for editor preview, published Digital CV and PDF export.
@@ -270,6 +271,21 @@ export default function App() {
     }catch(err){setMessage(err instanceof Error?err.message:"Unable to reset password.");}
     finally{setResetBusy(false);}
   }
+  async function deletePortfolio(item:{slug:string;name:string}){
+    if(!account||deletingSlug)return;
+    const confirmed=window.confirm(`Delete “${item.name}” permanently? This will remove the published Digital CV and its database record. Anyone using its public link will no longer be able to open it.`);
+    if(!confirmed)return;
+    setDeletingSlug(item.slug);setPortfoliosError("");
+    try{
+      const response=await fetch(`/api/portfolio/${encodeURIComponent(item.slug)}`,{method:"DELETE",credentials:"same-origin",headers:{"Accept":"application/json"}});
+      const data:any=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||"Unable to delete this portfolio.");
+      setMyPortfolios(current=>current.filter(portfolio=>portfolio.slug!==item.slug));
+      setMessage("Portfolio permanently deleted.");
+      if(currentPortfolio?.slug===item.slug){setPortfolio(null);setPublished(false);setEditing(false);}
+    }catch(error){setPortfoliosError(error instanceof Error?error.message:"Unable to delete this portfolio.");}
+    finally{setDeletingSlug(null);}
+  }
   async function signOut(){
     await fetch("/api/auth/logout",{method:"POST"});
     setAccount(null);setPremium(false);setPremiumExpiresAt(null);setMessage("You have signed out.");
@@ -348,7 +364,7 @@ export default function App() {
     </section>
     {account&&<section className="my-portfolios" id="my-portfolios">
       <div className="my-portfolios-head"><div><div className="eyebrow">YOUR FOLIO LIBRARY</div><h2>My portfolios</h2><p>Return to a portfolio you've already created.</p></div><span className="portfolio-count">{myPortfolios.length} {myPortfolios.length===1?"PORTFOLIO":"PORTFOLIOS"}</span></div>
-      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Edit portfolio</button></div></article>)}</div>}
+      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Edit portfolio</button><button type="button" className="delete-portfolio-button" disabled={deletingSlug!==null} onClick={()=>void deletePortfolio(item)}>{deletingSlug===item.slug?<LoaderCircle className="spin" size={15}/>:<Trash2 size={15}/>} {deletingSlug===item.slug?"Deleting…":"Delete"}</button></div></article>)}</div>}
     </section>}
     {portfolio&&<section className="workspace" id="portfolio-workspace">
       <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!premium){setSubscriptionIntent("edit");setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":"Edit details"}</button></div>
