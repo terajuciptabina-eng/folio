@@ -33,3 +33,34 @@
 .monogram{overflow:hidden;position:relative}
 .monogram img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 @media(max-width:650px){.monogram{display:grid!important;width:72px;height:72px;flex:0 0 72px;font-size:23px}}
+
+
+/* Full portfolio editor */
+.editor-section-title{font:600 10px 'DM Mono',monospace;letter-spacing:1.5px;color:#647b58;border-bottom:1px solid #e8ece4;padding:13px 0 8px;margin-top:4px}
+.editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.editor-repeat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:#f8f9f6;border:1px solid #e6e9e2;border-radius:10px;padding:14px}
+.editor-repeat label:last-of-type{grid-column:1/-1}
+.remove-row,.add-row{justify-self:start;border:1px solid #d9e1d3;background:#fff;color:#496442;border-radius:8px;padding:8px 12px;font:12px 'DM Sans',sans-serif;cursor:pointer}
+.remove-row{color:#98564d;border-color:#eadbd8}
+.add-row{background:#f0f6e9;border-color:#cbdcbd}
+.editor input:focus,.editor textarea:focus{outline:2px solid #a9c78c;outline-offset:1px;border-color:transparent}
+@media(max-width:650px){.editor-grid,.editor-repeat{grid-template-columns:minmax(0,1fr)}.editor-repeat label:last-of-type{grid-column:auto}}
+
+/* Print-ready PDF: the browser's native Save as PDF produces an A4 document. */
+@page{size:A4;margin:14mm}
+@media print{
+  html,body{background:#fff!important;margin:0!important;padding:0!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+  .shell,.public-shell{max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
+  .nav,.public-nav,.hero,.workspace-head,.editor,.actions,.published,.how,footer,.public-footer{display:none!important}
+  .workspace{display:block!important;margin:0!important;padding:0!important}
+  .preview{width:100%!important;max-width:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:8mm!important;overflow:visible!important;break-inside:auto;background-color:var(--print-bg, #fff)!important}
+  .preview-hero{padding:16mm 0 12mm!important;break-inside:avoid}
+  .preview-hero h2{font-size:30pt!important;overflow-wrap:anywhere}
+  .preview-section{break-inside:avoid-page;page-break-inside:avoid;border-color:#cbd1ca!important}
+  .preview-section>h3,.preview-top,.preview-foot,.contact{color:#354b40!important}
+  .timeline,.project-grid>div,.chips span{break-inside:avoid}
+  .theme-executive,.theme-developer{background:#142438!important;color:#f4f5f1!important}
+  .theme-creative{background:#fff8f1!important;color:#292b31!important}
+  .theme-professional{background:#fff!important;color:#23333c!important}
+  a{color:inherit!important;text-decoration:none!important}
+}
