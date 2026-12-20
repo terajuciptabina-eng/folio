@@ -84,3 +84,14 @@ The default gateway URL is the ToyyibPay sandbox (https://dev.toyyibpay.com). Ad
     npx wrangler secret put TOYYIBPAY_CATEGORY_CODE
 
 Keep the sandbox URL for testing. After successful end-to-end sandbox tests, change TOYYIBPAY_BASE_URL in wrangler.toml to https://toyyibpay.com for production. The Worker creates bills server-side and verifies the callback signature and transaction status with ToyyibPay before activating Premium.
+
+
+### Account email delivery
+
+Email verification is required before an account can sign in. Verification links expire after 24 hours. Password reset links expire after one hour, are single-use, and revoke all existing sessions after the password changes. Verification and reset email requests are throttled per email address and client IP.
+
+Transactional email is sent through Resend from the Cloudflare Worker. Configure these server-side settings before enabling account registration:
+
+    npx wrangler secret put RESEND_API_KEY
+
+Set `EMAIL_FROM` as a Worker environment variable to a sender address on a domain verified in Resend (for example, a verified Folio sender on your own domain). Do not put the Resend API key in source control or the browser. Without these settings, registration can create a pending account but email delivery and account activation will not work.
