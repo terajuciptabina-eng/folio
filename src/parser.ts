@@ -169,7 +169,6 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
     });
   };
   const headlineCandidates = lines.filter(l =>
-    l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
   const headlineCandidates = lines.filter(l =>
     l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
     !isBullet(l) && !isLikelyHeading(l) && !beginsWithSectionHeading(l) &&
