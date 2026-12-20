@@ -150,7 +150,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   for (const raw of sections.skills || []) {
     const line = clean(raw);
     if (!line) continue;
-    if (isBullet(line) || !skillLines.length || !/[&,/,-]\\s*$/.test(skillLines[skillLines.length - 1]) && !/\\b(?:and|or)\\s*$/i.test(skillLines[skillLines.length - 1])) skillLines.push(stripBullet(line));
+    if (isBullet(line) || !skillLines.length || !/[&,/,-]\s*$/.test(skillLines[skillLines.length - 1]) && !/\b(?:and|or)\s*$/i.test(skillLines[skillLines.length - 1])) skillLines.push(stripBullet(line));
     else skillLines[skillLines.length - 1] += " " + line;
   }
   const softwareSkills = (sections.education || [])
