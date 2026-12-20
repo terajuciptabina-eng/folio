@@ -115,7 +115,7 @@ export default function App() {
   const [portfoliosError,setPortfoliosError]=useState("");
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
-  useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setPremium(Boolean(data.premium));}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
+  useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setPremium(Boolean(data.premium));if(data.account){try{const raw=sessionStorage.getItem("folio_pending_publish");if(raw){const draft=JSON.parse(raw) as {portfolio:Portfolio;name:string;headline:string;summary:string;photoUrl:string;template:Portfolio["template"]};setPortfolio(draft.portfolio);setName(draft.name);setHeadline(draft.headline);setSummary(draft.summary);setPhotoUrl(draft.photoUrl);setTemplate(draft.template);setPendingPublish(true);setMessage("Signed in. Restoring your portfolio preview…");}}catch{sessionStorage.removeItem("folio_pending_publish");}}}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
   useEffect(()=>{const params=new URLSearchParams(location.search);if(params.get("verified")==="1")setMessage("Email verified. You can now sign in.");if(params.get("oauth")==="success"){setMessage("You are signed in.");history.replaceState(null,"",location.pathname);}else if(params.get("oauth")==="failed"){setMessage(params.get("reason")||"Sign-in could not be completed.");history.replaceState(null,"",location.pathname);}},[]);
   useEffect(()=>{
     if(!account){setMyPortfolios([]);return;}
@@ -146,7 +146,7 @@ export default function App() {
   }
   async function publish() {
     if(!portfolio)return;
-    if(!account){setPendingPublish(true);setAuthMode("login");setMessage("Your preview is ready. Sign in or create a free account to save it to My Portfolios and publish your link.");return;}
+    if(!account){sessionStorage.setItem("folio_pending_publish",JSON.stringify({portfolio,name,headline,summary,photoUrl,template}));setPendingPublish(true);setAuthMode("login");setMessage("Your preview is ready. Sign in or create a free account to save it to My Portfolios and publish your link.");return;}
     if(published&&!premium){setSubscriptionIntent("update");setShowPremium(true);return;}
     const slug=name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
     const final={...portfolio,sourceText:"",name,headline,summary,photoUrl,template,slug};
@@ -161,6 +161,7 @@ export default function App() {
       if(!response.ok) throw new Error(result.error||("Publishing failed (HTTP "+response.status+")."));
       const publishedSlug=result.slug||final.slug;
       if(result.claimToken)localStorage.setItem("folio_claim_"+publishedSlug,result.claimToken);
+      sessionStorage.removeItem("folio_pending_publish");
       const publishedPortfolio={...publishContent,slug:publishedSlug};
       setPortfolio(publishedPortfolio);setPublished(true);setEditing(false);
       setMessage("Your portfolio is live.");
