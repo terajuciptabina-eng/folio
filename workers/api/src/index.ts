@@ -10,7 +10,6 @@ export interface Env {
   TOYYIBPAY_SANDBOX_CATEGORY_CODE?: string;
   TOYYIBPAY_LIVE_SECRET_KEY?: string;
   TOYYIBPAY_LIVE_CATEGORY_CODE?: string;
-  TOYYIBPAY_BASE_URL?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
@@ -247,9 +246,9 @@ async function toyyibPayConfig(env: Env) {
   if (mode !== "sandbox" && mode !== "live") throw new Error("Invalid ToyyibPay mode.");
   const secretKey = mode === "live" ? env.TOYYIBPAY_LIVE_SECRET_KEY : env.TOYYIBPAY_SANDBOX_SECRET_KEY;
   const categoryCode = mode === "live" ? env.TOYYIBPAY_LIVE_CATEGORY_CODE : env.TOYYIBPAY_SANDBOX_CATEGORY_CODE;
-  const expectedBase = mode === "live" ? "https://toyyibpay.com" : "https://dev.toyyibpay.com";
-  const baseUrl = (env.TOYYIBPAY_BASE_URL || expectedBase).replace(/\/$/, "");
-  if (baseUrl !== expectedBase) throw new Error("ToyyibPay endpoint does not match the selected mode.");
+  // ToyyibPay uses separate endpoints for Sandbox and Live. Never let a
+  // global Sandbox URL override the endpoint selected by the active mode.
+  const baseUrl = mode === "live" ? "https://toyyibpay.com" : "https://dev.toyyibpay.com";
   return { mode, secretKey, categoryCode, baseUrl };
 }
 
@@ -282,7 +281,16 @@ export default {
       }
       if (path === "/api/admin/payment-mode" && req.method === "GET") {
         const config=await toyyibPayConfig(env);
-        return json({mode:config.mode,baseUrl:config.baseUrl,sandboxConfigured:Boolean(env.TOYYIBPAY_SANDBOX_SECRET_KEY&&env.TOYYIBPAY_SANDBOX_CATEGORY_CODE),liveConfigured:Boolean(env.TOYYIBPAY_LIVE_SECRET_KEY&&env.TOYYIBPAY_LIVE_CATEGORY_CODE)},200,origin);
+        return json({
+          mode:config.mode,
+          baseUrl:config.baseUrl,
+          sandboxConfigured:Boolean(env.TOYYIBPAY_SANDBOX_SECRET_KEY?.trim()&&env.TOYYIBPAY_SANDBOX_CATEGORY_CODE?.trim()),
+          sandboxSecretConfigured:Boolean(env.TOYYIBPAY_SANDBOX_SECRET_KEY?.trim()),
+          sandboxCategoryConfigured:Boolean(env.TOYYIBPAY_SANDBOX_CATEGORY_CODE?.trim()),
+          liveConfigured:Boolean(env.TOYYIBPAY_LIVE_SECRET_KEY?.trim()&&env.TOYYIBPAY_LIVE_CATEGORY_CODE?.trim()),
+          liveSecretConfigured:Boolean(env.TOYYIBPAY_LIVE_SECRET_KEY?.trim()),
+          liveCategoryConfigured:Boolean(env.TOYYIBPAY_LIVE_CATEGORY_CODE?.trim())
+        },200,origin);
       }
       if (path === "/api/admin/payment-mode" && req.method === "PUT") {
         let body:{mode?:string};try{body=await req.json() as typeof body;}catch{return json({error:"Invalid request."},400,origin);}
