@@ -10,7 +10,7 @@ const templates: {id: Portfolio["template"];name:string;desc:string}[] = [
   {id:"professional",name:"Professional",desc:"Clean and versatile for every career"}
 ];
 
-async function buildSocialPreview(name:string,headline:string,summary:string,photoUrl:string):Promise<string> {
+async function buildSocialPreview(name:string,headline:string,photoUrl:string):Promise<string> {
   const canvas=document.createElement("canvas"); canvas.width=1200; canvas.height=630;
   const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("Unable to prepare the share preview image.");
   const bg=ctx.createLinearGradient(0,0,1200,630); bg.addColorStop(0,"#0b1110"); bg.addColorStop(.58,"#14231d"); bg.addColorStop(1,"#243a2c");
@@ -85,7 +85,7 @@ export default function App() {
     const final={...portfolio,sourceText:"",name,headline,summary,photoUrl,template,slug};
     setBusy(true);setMessage("Preparing your share preview…");
     try {
-      const socialImage=await buildSocialPreview(name,headline,summary,photoUrl);
+      const socialImage=await buildSocialPreview(name,headline,photoUrl);
       const publishContent={...final,socialImage};
       setMessage("Publishing your portfolio…");
       const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:publishContent})});
