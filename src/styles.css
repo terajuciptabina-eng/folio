@@ -237,37 +237,25 @@
   .live-share-actions button{min-height:36px;padding:8px 10px;font-size:10px}
 }
 
-/* Mobile account navigation: use a deliberate two-row layout instead of squeezing
-   the logo, plan badge, email and actions into one overflowing line. */
+
+/* Responsive navigation: desktop links remain inline; mobile uses a real
+   collapsible account menu with a single, predictable tap target. */
+.mobile-nav-toggle{display:none;border:1px solid #dfe4dc;background:#fff;color:#26372c;border-radius:10px;width:42px;height:42px;align-items:center;justify-content:center;cursor:pointer}
 @media(max-width:650px){
   .shell{padding-left:18px;padding-right:18px}
-  .nav{
-    height:auto;
-    min-height:0;
-    display:grid;
-    grid-template-columns:minmax(0,1fr);
-    justify-content:stretch;
-    align-items:center;
-    gap:12px;
-    padding:12px 0 14px;
-  }
-  .nav>.brand{min-width:0;font-size:23px;gap:8px;white-space:nowrap}
+  .nav{height:auto;min-height:72px;position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
+  .nav>.brand{font-size:23px;gap:8px;white-space:nowrap}
   .nav>.brand .brand-mark{flex:0 0 auto}
   .nav>.brand .by{font-size:11px}
-  .nav-account{
-    width:100%;
-    display:grid;
-    grid-template-columns:minmax(0,1fr) auto;
-    grid-template-areas:"portfolios plan" "email signout";
-    align-items:center;
-    justify-content:stretch;
-    gap:8px 12px;
-    min-width:0;
-  }
+  .mobile-nav-toggle{display:inline-flex;flex:0 0 42px}
+  .nav-account{display:none;position:absolute;z-index:50;top:calc(100% + 8px);left:0;right:0;width:100%;padding:16px;background:#fff;border:1px solid #e1e5dd;border-radius:14px;box-shadow:0 16px 40px #1726381c;min-width:0}
+  .nav-account.is-open{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"studio studio" "portfolios plan" "email email" "signout signout";align-items:center;gap:12px}
+  .nav-account .nav-note{grid-area:studio;display:flex;font-size:9px}
   .nav-account>.nav-link:first-of-type{grid-area:portfolios;justify-self:start}
   .nav-account>.plan-status{grid-area:plan;justify-self:end}
-  .nav-account>.account-email{grid-area:email;max-width:100%;min-width:0;font-size:10px;white-space:nowrap;text-overflow:ellipsis}
-  .nav-account>.nav-link:last-of-type{grid-area:signout;justify-self:end}
-  .nav-link{font-size:12px;padding:7px 0;white-space:nowrap}
+  .nav-account>.account-email{grid-area:email;max-width:100%;font-size:11px;padding-top:10px;border-top:1px solid #edf0eb}
+  .nav-account>.nav-link:last-of-type{grid-area:signout;justify-self:stretch;text-align:center;border-top:1px solid #edf0eb;padding-top:12px}
+  .nav-account>.nav-link:only-of-type{grid-area:portfolios}
+  .nav-link{font-size:13px;padding:8px 0}
   .plan-status{padding:6px 10px}
 }
