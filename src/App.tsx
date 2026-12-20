@@ -357,7 +357,7 @@ export default function App() {
       const blob:Blob=await win.html2pdf().set({
         margin:0,filename,
         image:{type:"jpeg",quality:0.98},
-        html2canvas:{scale:1.6,useCORS:true,allowTaint:false,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
+        html2canvas:{scale:1.4,useCORS:true,allowTaint:false,foreignObjectRendering:true,backgroundColor:computedBg,windowWidth:794,scrollX:0,scrollY:0,logging:false},
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
         pagebreak:{mode:["css","legacy"],avoid:[".pdf-grid-row",".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
       }).from(clone).outputPdf("blob");
