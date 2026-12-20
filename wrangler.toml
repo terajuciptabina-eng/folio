@@ -2,6 +2,9 @@ name = "folio-api"
 main = "workers/api/src/index.ts"
 compatibility_date = "2026-12-20"
 
+[triggers]
+crons = ["0 * * * *"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "folio-db"
