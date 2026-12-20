@@ -372,6 +372,9 @@ export default function App() {
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
         pagebreak:{mode:["css","legacy"],avoid:[".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
       }).from(clone).outputPdf("blob");
+      const rendered=clone.getBoundingClientRect();
+      if(rendered.width<300||rendered.height<300)throw new Error("The Digital CV layout did not render. Please reload Folio and try again.");
+      if(!blob||blob.size<8000||blob.type!=="application/pdf")throw new Error("PDF generation returned an empty or invalid file. Please try again.");
       objectUrl=URL.createObjectURL(blob);
       if(isAppleMobile&&pdfWindow){
         pdfWindow.location.href=objectUrl;
