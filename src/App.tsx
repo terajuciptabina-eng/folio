@@ -358,7 +358,7 @@ export default function App() {
           for(let i=0;i<children.length;i+=2){
             const row=document.createElement("div");
             row.className="pdf-grid-row";
-            row.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;break-inside:avoid;page-break-inside:avoid;";
+            row.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px;break-inside:avoid;page-break-inside:avoid;";
             row.appendChild(children[i] as Node);
             if(children[i+1])row.appendChild(children[i+1] as Node);
             fragment.appendChild(row);
@@ -366,6 +366,11 @@ export default function App() {
           grid.replaceChildren(fragment);
         });
       };
+      const educationGrid=clone.querySelector(".live-edu-grid") as HTMLElement|null;
+      if(educationGrid){
+        educationGrid.style.alignItems="start";
+        educationGrid.querySelectorAll(":scope > div").forEach(card=>{(card as HTMLElement).style.alignSelf="start";});
+      }
       wrapGridRows(".live-edu-grid");
       wrapGridRows(".live-work-grid");
       const pageHeightPx=794*297/210;
@@ -381,7 +386,8 @@ export default function App() {
         }
       });
       const computedBg=getComputedStyle(clone).backgroundColor;
-      clone.style.minHeight=(Math.ceil(clone.scrollHeight/pageHeightPx)*pageHeightPx)+"px";
+      // Do not round the clone to a whole A4 page: that creates an artificial trailing blank page.
+      clone.style.minHeight="0";
       clone.style.backgroundColor=computedBg;
       exportHost.style.backgroundColor=computedBg;
       const filename=(slug||"folio-digital-cv")+".pdf";
