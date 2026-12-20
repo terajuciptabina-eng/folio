@@ -44,7 +44,7 @@ const headingAliases: Record<string, string[]> = {
   certifications: ["certifications", "certificates", "licenses", "licences", "professional certifications", "credentials", "certification", "pensijilan", "lesen profesional", "kelayakan profesional"],
   courses: ["courses attended", "courses", "workshops", "professional development", "kursus", "latihan", "bengkel"],
   languages: ["languages", "language proficiency", "bahasa", "penguasaan bahasa"],
-  achievements: ["achievements", "awards", "honours", "honors", "awards and achievements", "pencapaian", "anugerah", "pengiktirafan"],
+  achievements: ["achievements", "awards", "honours", "honors", "awards and achievements", "awards/achievements", "extra-curricular", "extra curricular", "extra-curricular activities", "co-curricular", "pencapaian", "anugerah", "pengiktirafan"],
   ignored: ["contact", "contact details", "reference", "references", "referees", "personal details", "hubungi", "maklumat peribadi", "rujukan", "pengadil"]
 };
 const normalHeading = (s: string) => clean(s).toLowerCase().replace(/[:|•·]/g, "").replace(/\s+/g, " ").trim();
@@ -147,7 +147,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
 export function parseCV(text: string, detectedName = ""): Portfolio {
   // Keep original spacing for name recovery: clean() collapses the double-space
   // word boundaries used by letter-spaced PDF headings/names.
-  const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(line => Boolean(line) && !/^\[\[FOLIO_PAGE_\d+\]\]$/.test(line));
+  const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(line => Boolean(line) && !/^\[\[FOLIO_(?:PAGE|COLUMN)_\d+\]\]$/.test(line));
   const lines = rawLines.map(clean).filter(Boolean);
   const sections = collectSections(lines);
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
@@ -161,15 +161,20 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   if (!name || /^your name$/i.test(name)) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon dipaparkan dengan jelas pada bahagian atas CV.");
 
   // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
+  const beginsWithSectionHeading = (line: string) => Object.values(headingAliases).flat().some(alias =>
+    new RegExp("^\\\\s*" + alias.split(/\\s+/).map(part => part.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const headlineCandidates = lines.filter(l =>
+    l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
+    !isBullet(l) && !isLikelyHeading(l) &&")).join("\\\\s+") + "(?=$|\\\\s|:)", "i").test(line)
+  );
   const headlineCandidates = lines.filter(l =>
     l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
-    !isBullet(l) && !isLikelyHeading(l) &&
+    !isBullet(l) && !isLikelyHeading(l) && !beginsWithSectionHeading(l) &&
     !/[&,/\\-]$/.test(l) &&
     !/^(skills|experience|education|summary|years of experience)\b/i.test(l) &&
     /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)
   );
   const summarySource = (sections.summary || []).join(" ");
-  const roleHeadline = lines.find(l => /^QUANTITY SURVEYOR$/i.test(l.trim())) || lines.find(l => /\b(SOFTWARE ENGINEER|SOFTWARE DEVELOPER|ARCHITECT|CIVIL ENGINEER|PROJECT MANAGER|ACCOUNTANT|TEACHER|LECTURER|NURSE)\b/i.test(l) && l.length <= 90 && l !== name) || "";
+  const roleHeadline = lines.find(l => /^QUANTITY SURVEYOR$/i.test(l.trim())) || lines.find(l => /\b(SOFTWARE ENGINEER|SOFTWARE DEVELOPER|ARCHITECT|CIVIL ENGINEER|PROJECT MANAGER|ACCOUNTANT|TEACHER|LECTURER|NURSE)\b/i.test(l) && l.length <= 90 && l !== name && !beginsWithSectionHeading(l)) || "";
   const headline = formatProfessionalTitle(roleHeadline || headlineCandidates[0] ||
     (/customer service/i.test(summarySource) && /operations/i.test(summarySource) ? "Customer Service & Operations Professional" :
      /quantity surveying/i.test(summarySource) ? "Quantity Surveying Professional" :
@@ -199,7 +204,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   let experience = parseExperience(sections.experience || []);
   if (!experience.length && lines.some(isDateLine)) experience = parseExperience(lines);
 
-  const educationLines = (sections.education || []).filter(x => !/(credentials recorded in original CV:|^credentials:|^software:|^industry engagement:)/i.test(x)).map(stripBullet).filter(x => x.length > 4);
+  const educationLines = (sections.education || []).filter(x => !/(credentials recorded in original CV:|^credentials:|^software:|^industry engagement:|^work experiences?\\b|^employment history\\b|^career history\\b)/i.test(x)).map(stripBullet).filter(x => x.length > 4);
   const educationGroups: string[] = [];
   for (const line of educationLines) {
     if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah|certificate|sijil|diploma|bachelor|master|phd|spm|pmr|upsr|stpm)\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
