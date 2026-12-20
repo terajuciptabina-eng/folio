@@ -71,7 +71,68 @@ export function parseCV(text: string): Portfolio {
   return { name, photoUrl: "", headline, email, phone, location: "", website, linkedin, summary, skills, experience, education, projects, sourceText: text, slug: slugify(name), template };
 }
 
-export async function readCV(file: File): Promise<string> {
+
+export async function extractCVPhoto(file: File): Promise<string> {
+  const candidates: { url: string; score: number }[] = [];
+  const addImage = (source: CanvasImageSource, width: number, height: number) => {
+    if (width < 80 || height < 80 || width / height < 0.45 || width / height > 1.8) return;
+    const score = Math.min(width, height) * (width / height >= 0.65 && width / height <= 1.25 ? 1.35 : 0.8);
+    const canvas = document.createElement("canvas");
+    const side = Math.min(width, height);
+    const sx = Math.max(0, (width - side) / 2), sy = Math.max(0, (height - side) / 2);
+    const out = 480;
+    canvas.width = out; canvas.height = out;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(source, sx, sy, side, side, 0, 0, out, out);
+    candidates.push({ url: canvas.toDataURL("image/jpeg", 0.84), score });
+  };
+
+  if (file.name.toLowerCase().endsWith(".docx")) {
+    const mammoth = await import("mammoth");
+    const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, {
+      convertImage: mammoth.images.imgElement(async image => ({ src: await image.read("base64").then((b64: string) => "data:" + image.contentType + ";base64," + b64) }))
+    });
+    const match = result.value.match(/<img[^>]+src="(data:image\\/(?:png|jpeg|jpg|webp);base64,[^"]+)"/i);
+    if (match) return match[1];
+    return "";
+  }
+
+  if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+    const pdfjs = await import("pdfjs-dist");
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    for (let pageNo = 1; pageNo <= Math.min(pdf.numPages, 2); pageNo++) {
+      const page = await pdf.getPage(pageNo);
+      const ops = await page.getOperatorList();
+      const imageOps = new Set([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintJpegXObject, pdfjs.OPS.paintInlineImageXObject]);
+      for (let i = 0; i < ops.fnArray.length; i++) {
+        if (!imageOps.has(ops.fnArray[i])) continue;
+        const arg = ops.argsArray[i]?.[0];
+        if (!arg) continue;
+        const image: any = await new Promise(resolve => {
+          try { page.objs.get(arg, (obj: any) => resolve(obj)); } catch { resolve(null); }
+        });
+        if (!image) continue;
+        if (image.bitmap) {
+          addImage(image.bitmap, image.width || image.bitmap.width, image.height || image.bitmap.height);
+        } else if (image.data && image.width && image.height) {
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width; canvas.height = image.height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) continue;
+          try {
+            const pixels = image.data instanceof Uint8ClampedArray ? image.data : new Uint8ClampedArray(image.data);
+            ctx.putImageData(new ImageData(pixels, image.width, image.height), 0, 0);
+            addImage(canvas, image.width, image.height);
+          } catch { /* Ignore masks and unsupported image encodings. */ }
+        }
+      }
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0]?.url || "";
+}
+\nexport async function readCV(file: File): Promise<string> {
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
     const pdfjs = await import("pdfjs-dist");
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
