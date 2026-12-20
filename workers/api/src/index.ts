@@ -3,8 +3,11 @@ export interface Env {
   FILES: R2Bucket;
   ASSETS: Fetcher;
   PUBLIC_BASE_URL: string;
-  TOYYIBPAY_SECRET_KEY?: string;
-  TOYYIBPAY_CATEGORY_CODE?: string;
+  TOYYIBPAY_MODE?: string;
+  TOYYIBPAY_SANDBOX_SECRET_KEY?: string;
+  TOYYIBPAY_SANDBOX_CATEGORY_CODE?: string;
+  TOYYIBPAY_LIVE_SECRET_KEY?: string;
+  TOYYIBPAY_LIVE_CATEGORY_CODE?: string;
   TOYYIBPAY_BASE_URL?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
@@ -231,6 +234,16 @@ function md5Hex(input: string) {
 function callbackHash(secret: string, status: string, orderId: string, refno: string) {
   return md5Hex(secret + status + orderId + refno + "ok");
 }
+function toyyibPayConfig(env: Env) {
+  const mode = (env.TOYYIBPAY_MODE || "sandbox").toLowerCase();
+  if (mode !== "sandbox" && mode !== "live") throw new Error("Invalid ToyyibPay mode.");
+  const secretKey = mode === "live" ? env.TOYYIBPAY_LIVE_SECRET_KEY : env.TOYYIBPAY_SANDBOX_SECRET_KEY;
+  const categoryCode = mode === "live" ? env.TOYYIBPAY_LIVE_CATEGORY_CODE : env.TOYYIBPAY_SANDBOX_CATEGORY_CODE;
+  const expectedBase = mode === "live" ? "https://toyyibpay.com" : "https://dev.toyyibpay.com";
+  const baseUrl = (env.TOYYIBPAY_BASE_URL || expectedBase).replace(/\/$/, "");
+  if (baseUrl !== expectedBase) throw new Error("ToyyibPay endpoint does not match the selected mode.");
+  return { mode, secretKey, categoryCode, baseUrl };
+}
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -386,15 +399,17 @@ export default {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       const account = await currentAccount(req, env);
       if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
-      if (!env.TOYYIBPAY_SECRET_KEY || !env.TOYYIBPAY_CATEGORY_CODE) return json({ error: "ToyyibPay is not configured. Add the server-side gateway secrets before enabling checkout." }, 503, origin);
+      let gateway: ReturnType<typeof toyyibPayConfig>;
+      try { gateway = toyyibPayConfig(env); } catch { return json({ error: "ToyyibPay mode configuration is invalid." }, 503, origin); }
+      if (!gateway.secretKey || !gateway.categoryCode) return json({ error: "ToyyibPay is not configured for the selected mode. Add the matching server-side Worker secrets." }, 503, origin);
       const orderId = "FOLIO-" + crypto.randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase();
       await env.DB.prepare("INSERT INTO payments (id,account_id,order_id,amount_sen,status) VALUES (?,?,?,?, 'pending')")
         .bind(crypto.randomUUID(), account.id, orderId, 990).run();
       try {
-        const base = (env.TOYYIBPAY_BASE_URL || "https://dev.toyyibpay.com").replace(/\/$/, "");
+        const base = gateway.baseUrl;
         const form = new URLSearchParams({
-          userSecretKey: env.TOYYIBPAY_SECRET_KEY,
-          categoryCode: env.TOYYIBPAY_CATEGORY_CODE,
+          userSecretKey: gateway.secretKey,
+          categoryCode: gateway.categoryCode,
           billName: "Folio Subscription 30 Days",
           billDescription: "Folio subscription for 30 days",
           billPriceSetting: "1",
@@ -421,13 +436,15 @@ export default {
       }
     }
     if (path === "/api/billing/callback" && req.method === "POST") {
-      if (!env.TOYYIBPAY_SECRET_KEY) return new Response("Gateway not configured", { status: 503 });
+      let gateway: ReturnType<typeof toyyibPayConfig>;
+      try { gateway = toyyibPayConfig(env); } catch { return new Response("Gateway configuration invalid", { status: 503 }); }
+      if (!gateway.secretKey) return new Response("Gateway not configured", { status: 503 });
       const form = await req.formData();
       const status = String(form.get("status") || ""), orderId = String(form.get("order_id") || "");
       const refno = String(form.get("refno") || ""), billCode = String(form.get("billcode") || "");
       const receivedHash = String(form.get("hash") || "");
       if (!/^[123]$/.test(status) || !orderId || !refno || !billCode) return new Response("Invalid callback", { status: 400 });
-      const expected = await callbackHash(env.TOYYIBPAY_SECRET_KEY, status, orderId, refno);
+      const expected = await callbackHash(gateway.secretKey, status, orderId, refno);
       if (receivedHash.length !== expected.length) return new Response("Invalid signature", { status: 403 });
       const signatureA = encoder.encode(receivedHash), signatureB = encoder.encode(expected);
       let signatureDiff = 0; for (let i=0;i<signatureA.length;i++) signatureDiff |= signatureA[i] ^ signatureB[i];
@@ -440,15 +457,14 @@ export default {
         return new Response("OK", { status: 200 });
       }
       if (status !== "1" || payment.status === "paid") return new Response("OK", { status: 200 });
-      const base = (env.TOYYIBPAY_BASE_URL || "https://dev.toyyibpay.com").replace(/\/$/, "");
-      const verifyForm = new URLSearchParams({ userSecretKey: env.TOYYIBPAY_SECRET_KEY, billCode });
+      const base = gateway.baseUrl;
+      const verifyForm = new URLSearchParams({ userSecretKey: gateway.secretKey, billCode });
       const verifyResponse = await fetch(base + "/index.php/api/getBillTransactions", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: verifyForm });
       if (!verifyResponse.ok) return new Response("Verification unavailable", { status: 502 });
       const transactions = await verifyResponse.json() as Array<{billpaymentStatus?:string;billpaymentAmount?:string;billpaymentInvoiceNo?:string;billExternalReferenceNo?:string}>;
       const verified = Array.isArray(transactions) && transactions.some(t =>
         t.billpaymentStatus === "1" && Number(t.billpaymentAmount).toFixed(2) === "9.90" &&
-        (!t.billExternalReferenceNo || t.billExternalReferenceNo === orderId) &&
-        (!t.billpaymentInvoiceNo || t.billpaymentInvoiceNo === refno)
+        t.billExternalReferenceNo === orderId && t.billpaymentInvoiceNo === refno
       );
       if (!verified) return new Response("Payment not verified", { status: 403 });
       const changed = await env.DB.prepare("UPDATE payments SET status='paid',transaction_ref=?,paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
