@@ -161,7 +161,7 @@ export default function App() {
     setBillingBusy(true);
     try {
       const response=await fetch("/api/billing/create",{method:"POST"});
-      const data=await response.json();
+      const data:any=await response.json();
       if(!response.ok)throw new Error(data.error||"Unable to start checkout.");
       location.href=data.checkoutUrl;
     } catch(err){setMessage(err instanceof Error?err.message:"Unable to start checkout.");setShowPremium(false);}
