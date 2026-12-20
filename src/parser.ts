@@ -33,7 +33,7 @@ function collectSections(lines: string[]) {
   return result;
 }
 const stripBullet = (s: string) => clean(s.replace(/^[•●▪◦‣*-]\s*/, ""));
-const dateRange = /(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2}\s*(?:[-–—]|to)\s*(?:present|current|now|(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2})/i;
+const dateRange = /(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2}|\d{1,2}[/. -](?:19|20)?\d{2})\s*(?:[-–—]|to)\s*(?:present|current|now|(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2}|\d{1,2}[/. -](?:19|20)?\d{2}))/i;
 const isDateLine = (s: string) => dateRange.test(s) && s.length < 90;
 const isLikelyHeading = (s: string) => Boolean(headingKind(s));
 const isBullet = (s: string) => /^[•●▪◦‣*-]\s*/.test(s);
@@ -56,7 +56,15 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
       else { company = first; role = second; }
     } else if (before.length === 1) role = before[0];
     const details: string[] = [];
-    for (let j = i + 1; j < lines.length && !isDateLine(lines[j]) && !isLikelyHeading(lines[j]); j++) {
+    let nextDate = i + 1;
+    while (nextDate < lines.length && !isDateLine(lines[nextDate]) && !isLikelyHeading(lines[nextDate])) nextDate++;
+    let detailEnd = nextDate;
+    // In common CV layouts, the next role and employer are printed immediately before its date.
+    if (nextDate < lines.length && nextDate - (i + 1) >= 3) {
+      const possibleRole = lines[nextDate - 2], possibleEmployer = lines[nextDate - 1];
+      if (!isBullet(possibleRole) && !isBullet(possibleEmployer) && possibleRole.length < 90 && possibleEmployer.length < 110) detailEnd -= 2;
+    }
+    for (let j = i + 1; j < detailEnd; j++) {
       const item = stripBullet(lines[j]);
       if (item.length > 18 && !isContact(item)) details.push(item);
     }
