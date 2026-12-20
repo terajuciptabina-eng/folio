@@ -22,10 +22,13 @@ export default {
     return json({id,slug,url:env.PUBLIC_BASE_URL+"/"+slug,published:true},201);
    } catch { return json({error:"That portfolio address is already in use."},409); }
   }
-  const match=path.match(/^\\/api\\/portfolio\\/([a-z0-9-]+)$/);
-  if(match&&req.method==="GET"){
-   const row=await env.DB.prepare("SELECT slug,name,content,updated_at FROM portfolios WHERE slug=? AND published=1").bind(match[1]).first();
-   return row?json(row):json({error:"Portfolio not found."},404);
+  const portfolioPrefix="/api/portfolio/";
+  if(path.startsWith(portfolioPrefix)&&req.method==="GET"){
+   const slug=path.slice(portfolioPrefix.length);
+   if(!/^[a-z0-9-]{1,48}$/.test(slug)) return json({error:"Portfolio not found."},404);
+   const row=await env.DB.prepare("SELECT slug,name,content,updated_at FROM portfolios WHERE slug=? AND published=1").bind(slug).first<{slug:string;name:string;content:string;updated_at:string}>();
+   if(!row) return json({error:"Portfolio not found."},404);
+   return json({...row,content:JSON.parse(row.content)});
   }
   if(path.startsWith("/api/")) return json({error:"Not found"},404);
   return env.ASSETS.fetch(req);
