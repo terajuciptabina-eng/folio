@@ -103,7 +103,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
 export function parseCV(text: string, detectedName = ""): Portfolio {
   // Keep original spacing for name recovery: clean() collapses the double-space
   // word boundaries used by letter-spaced PDF headings/names.
-  const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(line => Boolean(line) && !/^\[\[FOLIO_PAGE_\d+\]\]$/.test(line));
   const lines = rawLines.map(clean).filter(Boolean);
   const sections = collectSections(lines);
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
@@ -121,8 +121,8 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
     l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
     !isBullet(l) && !isLikelyHeading(l) &&
     !/[&,/\\-]$/.test(l) &&
-    !/^(skills|experience|education|summary|years of experience)\\b/i.test(l) &&
-    /\\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\\b/i.test(l)
+    !/^(skills|experience|education|summary|years of experience)\b/i.test(l) &&
+    /\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\b/i.test(l)
   );
   const summarySource = (sections.summary || []).join(" ");
   const roleHeadline = lines.find(l => /^QUANTITY SURVEYOR$/i.test(l.trim())) || lines.find(l => /\b(SOFTWARE ENGINEER|SOFTWARE DEVELOPER|ARCHITECT|CIVIL ENGINEER|PROJECT MANAGER|ACCOUNTANT|TEACHER|LECTURER|NURSE)\b/i.test(l) && l.length <= 90 && l !== name) || "";
@@ -154,7 +154,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   const educationLines = (sections.education || []).map(stripBullet).filter(x => x.length > 4);
   const educationGroups: string[] = [];
   for (const line of educationLines) {
-    if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah)\\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
+    if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah)\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
     else educationGroups[educationGroups.length - 1] += " • " + line;
   }
   const education = educationGroups.slice(0, 8);
@@ -162,7 +162,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   const projects = (sections.projects || []).map(stripBullet).filter(x => x.length > 5).slice(0, 12).map(name => ({ name, description: "" }));
   const credentials = (sections.certifications || []).map(stripBullet).filter(x => x.length > 4);
   const languageSkills = (sections.languages || []).map(stripBullet).filter(x => x.length > 1);
-  const enrichedSkills = [...new Set([...skills, ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
+  const enrichedSkills = [...new Set([...skills, ...credentials.map(x => "Certification: " + x), ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
 
   const upper = text.toLowerCase();
   const template: Portfolio["template"] =
