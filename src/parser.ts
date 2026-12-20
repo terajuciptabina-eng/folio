@@ -339,7 +339,7 @@ export async function readCV(file: File): Promise<string> {
         canvas.height = Math.ceil(viewport.height);
         const context = canvas.getContext("2d");
         if (!context) throw new Error("Unable to prepare this CV for reading.");
-        await page.render({ canvas, canvasContext: context, viewport }).promise;
+        await page.render({ canvasContext: context, viewport }).promise;
         const result = await ocrWorker.recognize(canvas);
         const recognized = result.data.text.trim();
         if (recognized) {
