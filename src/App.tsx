@@ -402,8 +402,8 @@ export default function App() {
 }
 
 function PortfolioPreview({data}:{data:Portfolio}) {
-  const initials=data.name.trim().split(/\\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase();
-  const headline=(data.headline||"").replace(/^[•●▪◦‣*\\s]+/,"").replace(/[&,:;–—-]+\\s*$/,"").trim();
+  const initials=data.name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase();
+  const headline=(data.headline||"").replace(/^[•●▪◦‣*\s]+/,"").replace(/[&,:;–—-]+\s*$/,"").trim();
   return <article className="live-preview">
     <div className="live-preview-top"><a className="live-brand" href="#"><em>f.</em> folio<small>BY GOMOGIE</small></a><span>PROFESSIONAL PORTFOLIO</span></div>
     <section className="live-hero">
@@ -420,7 +420,7 @@ function PortfolioPreview({data}:{data:Portfolio}) {
     {data.experience.length>0&&<section className="live-section"><div className="live-section-head"><div><div className="live-eyebrow">02 / THE JOURNEY</div><h3>Experience<br/>that moves.</h3></div><p>Professional milestones, roles and the people and teams behind the work.</p></div><div className="live-career-list">{data.experience.map((x,i)=><article className="live-career-row" key={i}><div className="live-career-index">0{i+1}</div><div><div className="live-career-date">{x.dates}</div><h4>{x.role||x.company}</h4><div className="live-career-company">{x.company}</div>{x.description&&<ul>{x.description.split(" • ").map((point,j)=><li key={j}>{point}</li>)}</ul>}</div></article>)}</div></section>}
     {data.skills.length>0&&<section className="live-section"><div className="live-section-head"><div><div className="live-eyebrow">03 / EXPERTISE</div><h3>What I bring<br/>to the table.</h3></div></div><div className="live-skill-cloud">{data.skills.map(x=><span key={x}>{x}</span>)}</div></section>}
     {data.education.length>0&&<section className="live-section"><div className="live-section-head"><div><div className="live-eyebrow">04 / BACKGROUND</div><h3>Learning never<br/>stands still.</h3></div></div><div className="live-edu-grid">{data.education.map((x,i)=><div key={i}>{x}</div>)}</div></section>}
-    <section className="live-section"><div className="live-contact"><div><div className="live-contact-eyebrow">HAVE A PROJECT / AN OPPORTUNITY?</div><h3>Let's make<br/>what's next.</h3><div className="live-contact-links">{data.email&&<a href={"mailto:"+data.email}>Email ↗</a>}{data.phone&&<a href={"tel:"+data.phone.replace(/[^+\\d]/g,"")}>Call ↗</a>}{data.linkedin&&<a href={"https://"+data.linkedin.replace(/^https?:\\/\\//,"")} target="_blank" rel="noreferrer">LinkedIn ↗</a>}{data.website&&<a href={"https://"+data.website.replace(/^https?:\\/\\//,"")} target="_blank" rel="noreferrer">Website ↗</a>}</div></div><p>Open to meaningful conversations, new collaborations and opportunities to create something valuable.</p></div></section>
+    <section className="live-section"><div className="live-contact"><div><div className="live-contact-eyebrow">HAVE A PROJECT / AN OPPORTUNITY?</div><h3>Let's make<br/>what's next.</h3><div className="live-contact-links">{data.email&&<a href={"mailto:"+data.email}>Email ↗</a>}{data.phone&&<a href={"tel:"+data.phone.replace(/[^+\d]/g,"")}>Call ↗</a>}{data.linkedin&&<a href={"https://"+data.linkedin.replace(/^https?:\/\//,"")} target="_blank" rel="noreferrer">LinkedIn ↗</a>}{data.website&&<a href={"https://"+data.website.replace(/^https?:\/\//,"")} target="_blank" rel="noreferrer">Website ↗</a>}</div></div><p>Open to meaningful conversations, new collaborations and opportunities to create something valuable.</p></div></section>
     <div className="live-preview-foot"><span>© {new Date().getFullYear()} {data.name}</span><span>CRAFTED WITH FOLIO BY GOMOGIE</span></div>
   </article>;
 }
