@@ -55,10 +55,10 @@ export default {
       if (!row) return new Response("Not found", { status: 404 });
       try {
         const data = JSON.parse(row.content) as { photoUrl?: string };
-        const match = data.photoUrl?.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\\s]+)$/i);
+        const match = data.photoUrl?.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i);
         if (!match) return new Response("Profile image not found", { status: 404 });
         const mime = match[1].toLowerCase() === "jpg" ? "image/jpeg" : "image/" + match[1].toLowerCase();
-        const binary = atob(match[2].replace(/\\s/g, ""));
+        const binary = atob(match[2].replace(/\s/g, ""));
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         return new Response(bytes, { headers: { "Content-Type": mime, "Content-Length": String(bytes.length), "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" } });
@@ -120,7 +120,7 @@ export default {
           ? parsedHeadline
           : String(experience[0]?.role || "").trim();
         const metaDescription = String(data.summary || parsedHeadline || experience[0]?.role || "Professional digital portfolio")
-          .replace(/\\s+/g, " ").trim().slice(0, 240);
+          .replace(/\s+/g, " ").trim().slice(0, 240);
         const fallbackOgImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.svg`;
         let socialImage = fallbackOgImage;
         if (data.photoUrl) {
