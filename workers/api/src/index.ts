@@ -843,6 +843,22 @@ export default {
       const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#101613"/><circle cx="1030" cy="80" r="360" fill="#c6f36b" opacity=".08"/><text x="88" y="100" fill="#c6f36b" font-family="Arial" font-size="25" letter-spacing="8">FOLIO / BY GOMOGIE</text><text x="88" y="315" fill="#f5f5ee" font-family="Arial" font-size="68" font-weight="700">' + name + '</text><text x="90" y="390" fill="#c6f36b" font-family="Arial" font-size="30">' + headline + '</text><path d="M88 485H1112" stroke="#ffffff" stroke-opacity=".2"/><text x="88" y="545" fill="#a9b2a9" font-family="Arial" font-size="20">PROFESSIONAL DIGITAL PORTFOLIO</text></svg>';
       return new Response(svg, { headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300" } });
     }
+    if (path.startsWith("/api/portfolio/") && req.method === "DELETE") {
+      if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
+      const account = await currentAccount(req, env);
+      if (!account) return json({ error: "Please sign in to delete this portfolio." }, 401, origin);
+      const slug = path.slice("/api/portfolio/".length);
+      if (!/^[a-z0-9-]{1,48}$/.test(slug)) return json({ error: "A valid portfolio address is required." }, 400, origin);
+      try {
+        const result = await env.DB.prepare("DELETE FROM portfolios WHERE slug=? AND account_id=? AND published=1")
+          .bind(slug, account.id).run();
+        if (!result.meta.changes) return json({ error: "Portfolio not found or you do not have permission to delete it." }, 404, origin);
+        return json({ ok: true, deleted: true, slug }, 200, origin);
+      } catch (error) {
+        console.error("Folio portfolio deletion failed", { slug, reason: error instanceof Error ? error.message : "UNKNOWN" });
+        return json({ error: "Unable to delete this portfolio right now. No changes were confirmed." }, 500, origin);
+      }
+    }
     const prefix = "/api/portfolio/";
     if (path.startsWith(prefix) && req.method === "GET") {
       const slug = path.slice(prefix.length);
