@@ -91,7 +91,6 @@ export default function App() {
   const [photoUrl,setPhotoUrl]=useState("");
   const publicSlug=location.pathname.split("/").filter(Boolean)[0] || "";
   const publicRoute=Boolean(publicSlug);
-  const printMode=new URLSearchParams(location.search).get("print")==="1";
   const [publicLoading,setPublicLoading]=useState(publicRoute);
   const [publicNotFound,setPublicNotFound]=useState(false);
   const [account,setAccount]=useState<{id:string;fullName:string;email:string;phone:string}|null>(null);
@@ -174,7 +173,6 @@ export default function App() {
   }
 
   useEffect(()=>{ if(!publicRoute)return; let active=true; fetch("/api/portfolio/"+encodeURIComponent(publicSlug)).then(async r=>r.ok?await r.json():null).then((row: unknown)=>{if(!active)return;const record=row as {content?: unknown}|null;if(record?.content){const p=record.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPhotoUrl(p.photoUrl||"");setPublished(true);}else setPublicNotFound(true);}).catch(()=>{if(active)setPublicNotFound(true);}).finally(()=>{if(active)setPublicLoading(false);});return()=>{active=false;}; },[]);
-  useEffect(()=>{if(!publicRoute||!printMode||publicLoading||!portfolio)return;let active=true;const timer=window.setTimeout(async()=>{try{await document.fonts.ready;const images=Array.from(document.images);await Promise.all(images.map(img=>img.decode().catch(()=>undefined)));}catch{}if(active)window.print();},700);return()=>{active=false;window.clearTimeout(timer);};},[publicRoute,printMode,publicLoading,portfolio]);
 
   async function handleFile(file?:File) {
     if(!file)return;
@@ -242,7 +240,7 @@ export default function App() {
         setAccount(data.account);setPremium(Boolean(data.premium));setPremiumExpiresAt(data.subscription?.expires_at||null);setAuthMode(null);setAuthPassword("");setMessage("You are signed in.");
         if(pendingPublish){setMessage("Signed in. Saving your portfolio…");}
         else if(subscriptionIntent&&!data.premium)setShowPremium(true);
-        else if(subscriptionIntent&&data.premium){const intent=subscriptionIntent;setSubscriptionIntent(null);if(intent==="edit")setEditing(true);else if(intent==="pdf")window.setTimeout(()=>window.print(),80);else if(intent==="update")void publish();}
+        else if(subscriptionIntent&&data.premium){const intent=subscriptionIntent;setSubscriptionIntent(null);if(intent==="edit")setEditing(true);else if(intent==="pdf")window.setTimeout(()=>void download(),80);else if(intent==="update")void publish();}
       }
     } catch(err){const detail=err instanceof Error?err.message:"Unable to complete this request.";setAuthFeedback(detail);setMessage(detail);}
     finally{setAuthBusy(false);}
@@ -291,14 +289,48 @@ export default function App() {
       setMessage(reason);
     } finally{setBillingBusy(false);}
   }
-  function download() {
+  async function download() {
     if(!portfolio)return;
     if(!premium){setSubscriptionIntent("pdf");setShowPremium(true);return;}
     if(!published){setMessage("Publish your Digital CV first, then save the published version as PDF.");return;}
     const slug=portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
-    if(!slug){setMessage("Your Digital CV link is not ready yet. Publish it first.");return;}
-    setMessage("Opening the A4 PDF print options…");
-    window.print();
+    const target=document.querySelector(".workspace .live-preview") as HTMLElement|null;
+    if(!target){setMessage("The Digital CV preview is not ready for PDF export. Please try again.");return;}
+    setBusy(true);setMessage("Creating your A4 Digital CV PDF…");
+    let exportHost:HTMLDivElement|undefined;
+    try{
+      const win=window as Window&{html2pdf?:()=>any};
+      if(!win.html2pdf){
+        await new Promise<void>((resolve,reject)=>{
+          const script=document.createElement("script");
+          script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
+          script.async=true;script.onload=()=>resolve();script.onerror=()=>reject(new Error("Unable to load the PDF export engine. Check your internet connection and try again."));
+          document.head.appendChild(script);
+        });
+      }
+      if(!win.html2pdf)throw new Error("The PDF export engine did not initialise.");
+      await document.fonts.ready;
+      exportHost=document.createElement("div");
+      exportHost.style.cssText="position:fixed;left:-12000px;top:0;width:794px;z-index:-1;background:#fff;pointer-events:none;";
+      const clone=target.cloneNode(true) as HTMLElement;
+      clone.style.cssText+=";width:794px;max-width:794px;min-width:794px;margin:0;border-radius:0;box-shadow:none;";
+      exportHost.appendChild(clone);document.body.appendChild(exportHost);
+      await Promise.all(Array.from(clone.querySelectorAll("img")).map(img=>img.decode().catch(()=>undefined)));
+      const filename=(slug||"folio-digital-cv")+".pdf";
+      const blob:Blob=await win.html2pdf().set({
+        margin:0,filename,
+        image:{type:"jpeg",quality:0.98},
+        html2canvas:{scale:1.6,useCORS:true,allowTaint:false,backgroundColor:null,windowWidth:794,scrollX:0,scrollY:0,logging:false},
+        jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
+        pagebreak:{mode:["css","legacy"],avoid:[".live-section-head",".live-contact",".live-work-card",".live-career-row"]}
+      }).from(clone).outputPdf("blob");
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");link.href=url;link.download=filename;link.style.display="none";
+      document.body.appendChild(link);link.click();link.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+      setMessage("Your A4 Digital CV PDF has been generated. Check your Downloads or Files.");
+    }catch(err){setMessage(err instanceof Error?err.message:"Unable to generate the PDF. Please try again.");}
+    finally{exportHost?.remove();setBusy(false);}
   }
   if(publicRoute) return <main className="public-shell">
     <nav className="public-nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span>PROFESSIONAL PORTFOLIO</span></nav>
