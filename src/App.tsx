@@ -106,6 +106,7 @@ export default function App() {
   const [authPhone,setAuthPhone]=useState("");
   const [authPassword,setAuthPassword]=useState("");
   const [authBusy,setAuthBusy]=useState(false);
+  const [authFeedback,setAuthFeedback]=useState("");
   const [showPremium,setShowPremium]=useState(false);
   const [subscriptionIntent,setSubscriptionIntent]=useState<"edit"|"pdf"|"update"|null>(null);
   const [pendingPublish,setPendingPublish]=useState(false);
@@ -179,15 +180,15 @@ export default function App() {
   useEffect(()=>{if(account&&pendingPublish&&!accountLoading){setPendingPublish(false);void publish();}},[account,pendingPublish,accountLoading]);
 
   async function submitAuth(e:React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();setAuthBusy(true);
+    e.preventDefault();setAuthBusy(true);setAuthFeedback("");
     try {
       const endpoint=authMode==="forgot"?"forgot-password":authMode;
       const payload=authMode==="forgot"?{email:authEmail}:{fullName:authName,email:authEmail,phone:authPhone,password:authPassword};
       const response=await fetch("/api/auth/"+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-      const data:any=await response.json();
-      if(!response.ok)throw new Error(data.error||"Unable to complete this request.");
+      const data:any=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||("Unable to complete this request (HTTP "+response.status+")."));
       if(authMode==="register"){
-        setAuthMode(null);setAuthPassword("");setMessage(data.message||"Account created. Check your email to verify your address.");
+        setAuthMode("login");setAuthPassword("");setAuthFeedback(data.message||"Account created. Check your email to verify your address.");setMessage(data.message||"Account created. Check your email to verify your address.");
       }else if(authMode==="forgot"){
         setAuthMode(null);setMessage(data.message||"If a verified account exists, reset instructions have been sent.");
       }else{
@@ -196,17 +197,17 @@ export default function App() {
         else if(subscriptionIntent&&!data.premium)setShowPremium(true);
         else if(subscriptionIntent&&data.premium){const intent=subscriptionIntent;setSubscriptionIntent(null);if(intent==="edit")setEditing(true);else if(intent==="pdf")window.setTimeout(()=>window.print(),80);else if(intent==="update")void publish();}
       }
-    } catch(err){setMessage(err instanceof Error?err.message:"Unable to complete this request.");}
+    } catch(err){const detail=err instanceof Error?err.message:"Unable to complete this request.";setAuthFeedback(detail);setMessage(detail);}
     finally{setAuthBusy(false);}
   }
   async function resendVerification(){
-    if(!authEmail.trim()){setMessage("Enter your email address first.");return;}
-    setAuthBusy(true);
+    if(!authEmail.trim()){setAuthFeedback("Enter your email address first.");return;}
+    setAuthBusy(true);setAuthFeedback("");
     try{
       const response=await fetch("/api/auth/verification/resend",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:authEmail})});
       const data:any=await response.json();if(!response.ok)throw new Error(data.error||"Unable to resend verification.");
-      setMessage(data.message||"If your account needs verification, a new link has been sent.");
-    }catch(err){setMessage(err instanceof Error?err.message:"Unable to resend verification.");}
+      setAuthFeedback(data.message||"If your account needs verification, a new link has been sent.");setMessage(data.message||"If your account needs verification, a new link has been sent.");
+    }catch(err){const detail=err instanceof Error?err.message:"Unable to resend verification.";setAuthFeedback(detail);setMessage(detail);}
     finally{setAuthBusy(false);}
   }
   async function submitReset(e:React.FormEvent<HTMLFormElement>){
@@ -327,9 +328,10 @@ export default function App() {
         {authMode!=="forgot"&&<label>Password<input required type="password" minLength={9} autoComplete={authMode==="register"?"new-password":"current-password"} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder={authMode==="register"?"At least 9 characters":""}/></label>}
         <button className="primary modal-submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="register"?"Create account":authMode==="forgot"?"Send reset link":"Sign in"}</button>
       </form>
-      {authMode==="login"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("forgot")}>Forgot password?</button>}
+      {authFeedback&&<p className="auth-feedback" role="status" aria-live="polite">{authFeedback}</p>}
+      {authMode==="login"&&<button className="modal-switch" type="button" onClick={()=>{setAuthFeedback("");setAuthMode("forgot");}}>Forgot password?</button>}
       {authMode==="login"&&<button className="modal-switch" type="button" disabled={authBusy} onClick={()=>void resendVerification()}>Resend verification email</button>}
-      {authMode!=="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode(authMode==="register"?"login":"register")}>{authMode==="register"?"Already have an account? Sign in":"New to Folio? Create an account"}</button>}
+      {authMode!=="forgot"&&<button className="modal-switch" type="button" onClick={()=>{setAuthFeedback("");setAuthMode(authMode==="register"?"login":"register");}}>{authMode==="register"?"Already have an account? Sign in":"New to Folio? Create an account"}</button>}
       {authMode==="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("login")}>Back to sign in</button>}
     </section></div>}
     {showPremium&&<div className="modal-backdrop" role="presentation" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);}}><section className="account-modal premium-modal" role="dialog" aria-modal="true" aria-labelledby="premium-title" onClick={e=>e.stopPropagation()}>
