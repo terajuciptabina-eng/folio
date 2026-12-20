@@ -88,7 +88,7 @@ Keep the sandbox URL for testing. After successful end-to-end sandbox tests, cha
 
 ### Account email delivery
 
-Email verification is required before an account can sign in. Verification links expire after 24 hours. Password reset links expire after one hour, are single-use, and revoke all existing sessions after the password changes.
+Email verification is required before an account can sign in. Verification links expire after 24 hours. Password reset links expire after one hour, are single-use, and revoke all existing sessions after the password changes. Verification and reset email requests are throttled per email address and client IP.
 
 Transactional email is sent through Resend from the Cloudflare Worker. Configure these server-side settings before enabling account registration:
 
