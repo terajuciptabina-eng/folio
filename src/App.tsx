@@ -183,6 +183,16 @@ export default function App() {
     } catch(err){setMessage(err instanceof Error?err.message:"Unable to complete this request.");}
     finally{setAuthBusy(false);}
   }
+  async function resendVerification(){
+    if(!authEmail.trim()){setMessage("Enter your email address first.");return;}
+    setAuthBusy(true);
+    try{
+      const response=await fetch("/api/auth/verification/resend",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:authEmail})});
+      const data:any=await response.json();if(!response.ok)throw new Error(data.error||"Unable to resend verification.");
+      setMessage(data.message||"If your account needs verification, a new link has been sent.");
+    }catch(err){setMessage(err instanceof Error?err.message:"Unable to resend verification.");}
+    finally{setAuthBusy(false);}
+  }
   async function submitReset(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(resetPassword!==resetConfirm){setMessage("The passwords do not match.");return;}
@@ -297,6 +307,7 @@ export default function App() {
         <button className="primary modal-submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="register"?"Create account":authMode==="forgot"?"Send reset link":"Sign in"}</button>
       </form>
       {authMode==="login"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("forgot")}>Forgot password?</button>}
+      {authMode==="login"&&<button className="modal-switch" type="button" disabled={authBusy} onClick={()=>void resendVerification()}>Resend verification email</button>
       {authMode!=="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode(authMode==="register"?"login":"register")}>{authMode==="register"?"Already have an account? Sign in":"New to Folio? Create an account"}</button>}
       {authMode==="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("login")}>Back to sign in</button>}
     </section></div>}
