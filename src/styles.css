@@ -117,3 +117,20 @@
 .oauth-facebook-mark{width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:#1877f2;color:#fff;font:700 17px Arial,sans-serif}
 .oauth-divider{display:flex;align-items:center;gap:12px;margin:5px 0 0;color:#8a9389;font:9px 'DM Mono',monospace;letter-spacing:1px}
 .oauth-divider::before,.oauth-divider::after{content:"";height:1px;flex:1;background:#e4e8df}
+
+
+/* Clear Free vs Premium comparison */
+.access-intro{font-size:13px;line-height:1.65;color:#65716a;margin:0 0 18px}
+.access-comparison{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 16px}
+.access-plan{min-width:0;border:1px solid #dfe5da;border-radius:12px;padding:16px 14px;background:#fff;display:flex;flex-direction:column}
+.free-plan{background:#f5f7f1}
+.premium-plan{border-color:#c8d7bb;background:#f8faf5}
+.access-plan-label{font:600 9px 'DM Mono',monospace;letter-spacing:1.2px;color:#71836b}
+.access-plan h3{font-size:18px;letter-spacing:-.4px;color:#1c2e3e;margin:8px 0}
+.access-plan-price{font-size:25px;font-weight:700;letter-spacing:-.8px;color:#1c2e3e;margin:0 0 10px}
+.access-plan-price span{font-size:10px;font-weight:500;letter-spacing:0;color:#748077}
+.access-plan ul{padding-left:16px;margin:0 0 12px;color:#4c5b50;font-size:11px;line-height:1.65}
+.access-plan li{padding:2px 0}
+.access-plan li::marker{color:#7f9b61}
+.access-plan-note{margin-top:auto;padding-top:10px;border-top:1px solid #e3e8df;color:#63715f;font-size:10px;line-height:1.5}
+@media(max-width:650px){.access-comparison{grid-template-columns:1fr}.access-plan{padding:15px}.access-plan ul{font-size:12px}}
