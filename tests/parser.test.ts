@@ -52,3 +52,83 @@ describe("parseCV multi-format regression", () => {
     expect(result.experience.map(item => item.company).join(" ")).toContain("Beta Sdn Bhd");
   });
 });
+
+
+describe("original supplied CV layout regressions", () => {
+  it("extracts Nur Atikah's one-page two-column CV sections", () => {
+    const cv = [
+      "NUR ATIKAH BT RAKMAN", "QUANTITY SURVEYOR",
+      "WORK EXPERIENCE", "Assistant Quantity Surveyor", "Teraju CiptaBina Resources | Aug 2019- Feb 2020",
+      "Pembangunan Rumah 2 Tingkat, Presint 10, Putrajaya (RM1.5M)", "Extention of Time, Progress Report, Progress Claim, Site Valuation and Variation Order",
+      "Quantity Surveyor (Personel Mystep J41)", "Kementerian Pendidikan Malaysia | Feb 2020- Present",
+      "Contract Management, Tender Documentation, Variation Order, Interim Payment, Performance Guarantee Sum and Final Account",
+      "PREVIOUS EDUCATION", "Universiti Teknologi Mara, Shah Alam", "Bachelor of Quantity Surveying (Hons)", "CGPA: 3.17",
+      "Universiti Teknologi Mara, Perak", "Diploma in Quantity Surveying", "CGPA: 3.31",
+      "ACHIEVEMENTS", "Dean's List Award (2015 & 2016)", "Top 15 best research in Quantity Surveying Research Innovation (2019)",
+      "COURSES ATTENDED", "Product Idea Innovation Showcase (2018)", "Autodesk Revit Fundamental Workshop (2018)",
+      "PERSONAL SKILL", "Highly motivated and eager to learn new things", "Excellent communication and verbal skill",
+      "TECHNICAL SKILL", "Microsoft Office", "CONTACT", "Phone: 014-5240795", "Email: nuratikahrakman@gmail.com",
+      "REFERENCE", "Mohd Asyraf Reeza Mohd Rasli", "Managing Director"
+    ].join("\n");
+    const result = parseCV(cv, "Nur Atikah Bt Rakman");
+    expect(result.experience).toHaveLength(2);
+    expect(result.experience[0].role).toContain("Assistant Quantity Surveyor");
+    expect(result.education.join(" ")).toContain("Bachelor of Quantity Surveying");
+    expect(result.achievements.join(" ")).toContain("Dean's List");
+    expect(result.courses.join(" ")).toContain("Autodesk Revit");
+    expect(result.summary).not.toContain("Mohd Asyraf");
+    expect(result.email).toBe("nuratikahrakman@gmail.com");
+  });
+
+  it("extracts Mohd Asyraf's two-page executive CV with employer-first and date-first entries", () => {
+    const cv = [
+      "MOHD ASYRAF REEZA BIN MOHD RASLI",
+      "Executive profile", "Construction, quantity surveying and BIM professional with 16+ years of experience spanning contract administration, commercial construction, BIM implementation and coordination, Archicad-based modelling, technical consulting, training and business development.",
+      "Core capabilities", "BIM MANAGEMENT", "Implementation coordination BEP support clash detection", "BIM DESIGN & DELIVERY", "Archicad architecture structure MEP documentation",
+      "Professional experience", "BAYAM GROUP", "Current position", "Senior Business Development Manager", "Develop and maintain business relationships within the construction and built-environment sector.",
+      "TERAJU CIPTABINA RESOURCES 2018 – Present", "Founder / Managing Director", "Founded and lead a construction resources business focused on construction services, design consultancy, BIM-enabled capabilities and training.",
+      "BIMSTUDIO SDN BHD", "January 2021 – December 2023", "Business Development Manager / BIM Manager & Coordinator", "Provided BIM consultancy, implementation support, project monitoring, templates and workforce upskilling.",
+      "GRAPHISOFT", "January 2018 – December 2021", "Business Development Manager / BIM Implementation", "Coordinated product sales, services and BIM implementation.",
+      "CAREER HISTORY", "Professional experience — continued", "MCT BERHAD", "January 2013 – 2018", "Quantity Surveyor / BIM Manager / BIM Coordinator", "Handled pre- and post-contract administration, tender reporting, feasibility studies, budgetary cost control and cash-flow monitoring.",
+      "AMER AND ASSOCIATES (QS CONSULTANT)", "January 2010 – March 2013", "Contract Executive", "Supported contract administration, tender documentation, feasibility studies, budgetary cost control and project coordination.",
+      "Selected project experience", "ONE CITY PHASE 3 | USJ 25", "LOD 100 BIM massing model.", "BIM delivery & technical scope", "Pre-construction: BEP preparation and conversion of 2D AutoCAD drawings into 3D virtual design models.",
+      "Education, credentials & software", "Education: Bachelor in Quantity Surveying — Universiti Teknologi Malaysia; Diploma in Quantity Surveying — Polytechnic Malaysia.",
+      "Credentials recorded in original CV: Graphisoft Certified BIM Manager (Archicad).", "Software: Archicad · Vico Office · CostX · Rhinoceros · Grasshopper · Twinmotion · Lumion · Microsoft Office."
+    ].join("\n");
+    const result = parseCV(cv, "Mohd Asyraf Reeza Bin Mohd Rasli");
+    expect(result.experience.length).toBeGreaterThanOrEqual(6);
+    expect(result.experience.map(item => item.company).join(" ")).toContain("BAYAM GROUP");
+    expect(result.experience.map(item => item.company).join(" ")).toContain("MCT BERHAD");
+    expect(result.projects.some(item => item.name.includes("ONE CITY"))).toBe(true);
+    expect(result.education.join(" ")).toContain("Universiti Teknologi Malaysia");
+    expect(result.education.join(" ")).not.toContain("Graphisoft Certified");
+    expect(result.skills.join(" ")).toContain("Certification: Credentials recorded");
+    expect(result.skills.join(" ")).toContain("Archicad");
+  });
+
+  it("extracts Nur Syuhada's three-page continuing chronology and education", () => {
+    const cv = [
+      "SUMMARY", "Dedicated and experienced professional with 11 years in customer service, supervision, and operations across food service, retail, and recreational industries.",
+      "NUR SYUHADA BINTI ROSLAN", "sue89moi@gmail.com", "+6011-6092 7175", "YEARS OF EXPERIENCE", "11 years",
+      "SKILLS", "Store Management & Supervision", "Cashier Operations & Cash Handling", "Sales & Marketing", "Administration & Scheduling", "Customer Service & Complaint Resolution",
+      "EXPERIENCE", "Golf Caddie", "Glenmarie Golf & Country Club", "April 2025 – August 2025", "Assisted golfers with club selection, course strategy, and navigation.",
+      "Golf Caddie", "Bukit Unggul Golf & Country Club", "February 2025 – March 2025", "Provided strategic advice on club selection and course management.",
+      "Golf Caddie", "Tiara Melaka Golf & Country Club", "December 2024 – January 2025", "Guided golfers on course strategy and club choices.",
+      "Supervisor", "Memang Meow", "2022 – 2023", "Managed daily operations, including cash handling, deposit preparation, and staff scheduling.",
+      "Supervisor", "Azie Cafe", "2015 – 2016", "Oversaw shift operations, handling cash, deposits, and work schedules.",
+      "Cashier", "Safeguards G4S Sdn Bhd", "2013 – 2014", "Monitored, checked, and accurately counted cash transactions.",
+      "Audit Internal Team Member", "Western Digital", "2012 – 2013", "Prepared detailed audit reports on findings and process adherence.",
+      "Allstar Staff", "Ayamas Shah Alam", "2012 – 2012", "Handled packaging and monitoring tasks in a fast-paced outlet environment.",
+      "Operator", "Western Digital", "2009 – 2010", "Managed first-line assembly production, ensuring timely and accurate output.",
+      "EDUCATION", "Certificate of Food Handler’s", "TMC Development PLT", "Sijil Pelajaran Malaysia (SPM)", "Sekolah Menengah Kebangsaan Kubang Kerian 1, Kota Bharu",
+      "Penilaian Menengah Rendah (PMR)", "SMU(A) Amir Indera Petra, Kota Bharu, Kelantan", "Ujian Penilaian Sekolah Rendah (UPSR)", "Sekolah Kebangsaan Mentuan, Kota Bharu, Kelantan"
+    ].join("\n");
+    const result = parseCV(cv, "Nur Syuhada Binti Roslan");
+    expect(result.experience.length).toBeGreaterThanOrEqual(8);
+    expect(result.experience.map(item => item.company).join(" ")).toContain("Glenmarie Golf & Country Club");
+    expect(result.experience.map(item => item.company).join(" ")).toContain("Western Digital");
+    expect(result.education.join(" ")).toContain("Sijil Pelajaran Malaysia");
+    expect(result.skills.join(" ")).toContain("Store Management");
+    expect(result.email).toBe("sue89moi@gmail.com");
+  });
+});
