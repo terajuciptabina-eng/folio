@@ -113,7 +113,7 @@ export default function App() {
   useEffect(()=>{
     if(!account){setMyPortfolios([]);return;}
     let active=true;setPortfoliosLoading(true);setPortfoliosError("");
-    fetch("/api/portfolios").then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.error||"Unable to load portfolios.");return data;})
+    fetch("/api/portfolios").then(async r=>{const data:any=await r.json();if(!r.ok)throw new Error(data.error||"Unable to load portfolios.");return data;})
       .then((data:any)=>{if(active)setMyPortfolios(Array.isArray(data.portfolios)?data.portfolios:[]);})
       .catch((e)=>{if(active)setPortfoliosError(e instanceof Error?e.message:"Unable to load portfolios.");})
       .finally(()=>{if(active)setPortfoliosLoading(false);});
