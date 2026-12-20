@@ -1,6 +1,6 @@
 # Folio by GomoGie
 
-AI-powered digital portfolio generator.
+Automatic CV-to-digital-portfolio platform.
 
 ## Product promise
 
@@ -47,7 +47,7 @@ Templates share one content schema and rendering contract so users can switch de
 - Database: Cloudflare D1.
 - File and image storage: Cloudflare R2.
 - Portfolio URLs: path-based routing at `folio.hellogomogie.com/{username}`.
-- AI extraction and writing: provider-agnostic structured-output interface; provider keys remain server-side.
+- CV parsing and portfolio publishing are handled through the application workflow.
 
 ## Initial delivery milestones
 
