@@ -101,3 +101,20 @@ Configure the Resend API key as a Cloudflare Worker secret:
     npx wrangler secret put RESEND_API_KEY
 
 Do not put the Resend API key in source control or the browser. Without a valid `RESEND_API_KEY` and verified sender domain, verification and password recovery emails cannot be delivered.
+
+
+## Google and Facebook sign-in
+
+Folio supports Google and Facebook OAuth alongside email/password accounts. Configure these secrets on the production Cloudflare Worker (`folio-api`):
+
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `FACEBOOK_APP_ID`
+- `FACEBOOK_APP_SECRET`
+
+Register these exact OAuth callback URLs with the providers:
+
+- Google: `https://folio.hellogomogie.com/api/auth/oauth/google/callback`
+- Facebook: `https://folio.hellogomogie.com/api/auth/oauth/facebook/callback`
+
+The Worker uses state validation, Google PKCE and nonce validation, server-side provider token validation, one-time OAuth state records, and HttpOnly session cookies. OAuth identities are linked to existing Folio accounts by the provider-returned email; Google email verification is explicitly checked. Facebook must return an email address. Existing email/password login remains available.
