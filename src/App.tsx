@@ -95,6 +95,7 @@ export default function App() {
   const [publicNotFound,setPublicNotFound]=useState(false);
   const [account,setAccount]=useState<{id:string;fullName:string;email:string;phone:string}|null>(null);
   const [premium,setPremium]=useState(false);
+  const [premiumExpiresAt,setPremiumExpiresAt]=useState<string|null>(null);
   const [accountLoading,setAccountLoading]=useState(true);
   const [authMode,setAuthMode]=useState<"login"|"register"|"forgot"|null>(null);
   const [resetToken,setResetToken]=useState(new URLSearchParams(location.search).get("reset")||"");
@@ -118,7 +119,7 @@ export default function App() {
   const [portfoliosError,setPortfoliosError]=useState("");
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
-  useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setBillingPhone(data.account?.phone||"");setPremium(Boolean(data.premium));if(data.account){try{const raw=sessionStorage.getItem("folio_pending_publish");if(raw){const draft=JSON.parse(raw) as {portfolio:Portfolio;name:string;headline:string;summary:string;photoUrl:string;template:Portfolio["template"]};setPortfolio(draft.portfolio);setName(draft.name);setHeadline(draft.headline);setSummary(draft.summary);setPhotoUrl(draft.photoUrl);setTemplate(draft.template);setPendingPublish(true);setMessage("Signed in. Restoring your portfolio preview…");}}catch{sessionStorage.removeItem("folio_pending_publish");}}}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
+  useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setBillingPhone(data.account?.phone||"");setPremium(Boolean(data.premium));setPremiumExpiresAt(data.subscription?.expires_at||null);if(data.account){try{const raw=sessionStorage.getItem("folio_pending_publish");if(raw){const draft=JSON.parse(raw) as {portfolio:Portfolio;name:string;headline:string;summary:string;photoUrl:string;template:Portfolio["template"]};setPortfolio(draft.portfolio);setName(draft.name);setHeadline(draft.headline);setSummary(draft.summary);setPhotoUrl(draft.photoUrl);setTemplate(draft.template);setPendingPublish(true);setMessage("Signed in. Restoring your portfolio preview…");}}catch{sessionStorage.removeItem("folio_pending_publish");}}}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
     const paymentState=params.get("payment");
@@ -137,7 +138,7 @@ export default function App() {
         if(cancelled)return;
         setAccount(data.account||null);
         setBillingPhone(data.account?.phone||"");
-        setPremium(Boolean(data.premium));
+        setPremium(Boolean(data.premium));setPremiumExpiresAt(data.subscription?.expires_at||null);
         if(data.premium){
           setMessage("Payment confirmed. Folio Premium is active for 30 days.");
           history.replaceState(null,"",location.pathname);
@@ -228,7 +229,7 @@ export default function App() {
       }else if(authMode==="forgot"){
         setAuthMode(null);setMessage(data.message||"If a verified account exists, reset instructions have been sent.");
       }else{
-        setAccount(data.account);setPremium(Boolean(data.premium));setAuthMode(null);setAuthPassword("");setMessage("You are signed in.");
+        setAccount(data.account);setPremium(Boolean(data.premium));setPremiumExpiresAt(data.subscription?.expires_at||null);setAuthMode(null);setAuthPassword("");setMessage("You are signed in.");
         if(pendingPublish){setMessage("Signed in. Saving your portfolio…");}
         else if(subscriptionIntent&&!data.premium)setShowPremium(true);
         else if(subscriptionIntent&&data.premium){const intent=subscriptionIntent;setSubscriptionIntent(null);if(intent==="edit")setEditing(true);else if(intent==="pdf")window.setTimeout(()=>window.print(),80);else if(intent==="update")void publish();}
@@ -260,7 +261,7 @@ export default function App() {
   }
   async function signOut(){
     await fetch("/api/auth/logout",{method:"POST"});
-    setAccount(null);setPremium(false);setMessage("You have signed out.");
+    setAccount(null);setPremium(false);setPremiumExpiresAt(null);setMessage("You have signed out.");
   }
   async function startPremium(){
     if(billingBusy)return;
@@ -293,7 +294,7 @@ export default function App() {
     {!publicLoading&&portfolio&&<><PortfolioPreview data={portfolio}/><footer className="public-footer"><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer></>}
   </main>;
   return <main className="shell">
-    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><div className="nav-account"><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>document.getElementById("my-portfolios")?.scrollIntoView({behavior:"smooth"})}>My portfolios</button><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>void signOut()}>Sign out</button></>:<button className="nav-link" onClick={()=>setAuthMode("login")}>Sign in</button>}</div></nav>
+    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><div className="nav-account"><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>document.getElementById("my-portfolios")?.scrollIntoView({behavior:"smooth"})}>My portfolios</button><span className={`plan-status ${premium?"is-premium":"is-free"}`}>{premium?"PREMIUM":"FREE"}{premium&&premiumExpiresAt&&<small>Until {new Date(premiumExpiresAt.replace(" ","T")+"Z").toLocaleDateString()}</small>}</span><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>void signOut()}>Sign out</button></>:<button className="nav-link" onClick={()=>setAuthMode("login")}>Sign in</button>}</div></nav>
     <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically. Publish and share your portfolio for free. Subscribe only when you want to edit it or save a PDF.</p>
       <label className="upload-card" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void handleFile(e.dataTransfer.files[0]);}}>
         <input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>void handleFile(e.target.files?.[0])}/>
