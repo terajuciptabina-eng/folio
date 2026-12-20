@@ -493,6 +493,16 @@ export default {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       const account = await currentAccount(req, env);
       if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
+      let checkoutBody: { phone?: string } = {};
+      try { checkoutBody = await req.json() as typeof checkoutBody; } catch { /* empty body is allowed when the account already has a phone */ }
+      const phone = String(account.phone || checkoutBody.phone || "").trim();
+      if (!/^\\+?[0-9 ()-]{8,32}$/.test(phone)) {
+        return json({ error: "Please enter a valid phone number before continuing to ToyyibPay." }, 400, origin);
+      }
+      if (!account.phone) {
+        await env.DB.prepare("UPDATE accounts SET phone=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND (phone IS NULL OR phone='')")
+          .bind(phone, account.id).run();
+      }
       let gateway: Awaited<ReturnType<typeof toyyibPayConfig>>;
       try { gateway = await toyyibPayConfig(env); } catch { return json({ error: "ToyyibPay mode configuration is invalid." }, 503, origin); }
       if (!gateway.secretKey || !gateway.categoryCode) return json({ error: "ToyyibPay is not configured for the selected mode. Add the matching server-side Worker secrets." }, 503, origin);
@@ -514,7 +524,7 @@ export default {
           billExternalReferenceNo: orderId,
           billTo: account.full_name,
           billEmail: account.email,
-          billPhone: account.phone,
+          billPhone: phone,
           billContentEmail: "0",
           billChargeToCustomer: "0",
           billExpiryDays: "3"
