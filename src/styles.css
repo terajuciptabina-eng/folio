@@ -153,3 +153,18 @@
 .live-preview.template-developer{--live-bg:#071a24;--live-panel:#0d2935;--live-ink:#071a24;--live-lime:#55e2d0;background-color:#071a24;background-image:linear-gradient(#55e2d00a 1px,transparent 1px),linear-gradient(90deg,#55e2d00a 1px,transparent 1px);background-size:26px 26px;color:#e2f5f3;border-color:#1d5260;font-family:'DM Mono',monospace}.live-preview.template-developer .live-preview-top{border-color:#55e2d033}.live-preview.template-developer .live-brand em,.live-preview.template-developer .live-eyebrow,.live-preview.template-developer .live-career-index,.live-preview.template-developer .live-career-company{color:#55e2d0}.live-preview.template-developer .live-hero{grid-template-columns:minmax(0,1.25fr) minmax(160px,.75fr)}.live-preview.template-developer .live-hero h2,.live-preview.template-developer .live-section-head h3,.live-preview.template-developer .live-contact h3{font-family:Manrope,Arial,sans-serif;letter-spacing:-.07em}.live-preview.template-developer .live-hero h2:before{content:"$ whoami";display:block;font:11px 'DM Mono',monospace;color:#55e2d0;letter-spacing:1px;margin-bottom:16px}.live-preview.template-developer .live-hero h3{color:#55e2d0}.live-preview.template-developer .live-portrait{border-radius:18px;border:1px solid #55e2d0;background:#0d2935;box-shadow:10px 10px 0 #55e2d018}.live-preview.template-developer .live-portrait img{border:0;border-radius:15px}.live-preview.template-developer .live-stats,.live-preview.template-developer .live-stats>div,.live-preview.template-developer .live-work-card,.live-preview.template-developer .live-edu-grid>div{border-color:#55e2d044}.live-preview.template-developer .live-stats strong{color:#55e2d0}.live-preview.template-developer .live-work-art{background:linear-gradient(135deg,#0e4653,#102c3d)}.live-preview.template-developer .live-work-art.art-1{background:linear-gradient(135deg,#164f49,#102c3d)}.live-preview.template-developer .live-work-art.art-2{background:linear-gradient(135deg,#24527b,#102c3d)}.live-preview.template-developer .live-work-art.art-3{background:linear-gradient(135deg,#414b69,#102c3d)}.live-preview.template-developer .live-contact{background:#55e2d0;color:#071a24}.live-preview.template-developer .live-contact-eyebrow{color:#0d5260}.live-preview.template-developer .live-contact-links a{border-color:#0d5260;color:#071a24}
 .live-preview.template-professional{--live-bg:#101613;--live-panel:#18211c;--live-ink:#17231c;--live-lime:#c6f36b;background:#101613;color:#f5f5ee}
 @media(max-width:650px){.live-preview.template-executive .live-hero,.live-preview.template-creative .live-hero,.live-preview.template-developer .live-hero{grid-template-columns:minmax(0,1fr)}}
+
+/* Executive template: readable expertise/course pills on the light paper surface. */
+.live-preview.template-executive .live-skill-cloud span{
+  background:#e9e3d7;
+  border:1px solid #c9bdab;
+  color:#26364a;
+  font-weight:600;
+}
+.live-preview.template-executive .live-edu-grid>div{
+  color:#26364a;
+}
+@media(max-width:650px){
+  .live-preview.template-executive .live-skill-cloud{gap:8px}
+  .live-preview.template-executive .live-skill-cloud span{font-size:12px;padding:10px 14px;line-height:1.45}
+}
