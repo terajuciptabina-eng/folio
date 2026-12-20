@@ -92,7 +92,7 @@ export default function App() {
 function PortfolioPreview({data}:{data:Portfolio}) {
   return <article className={`preview theme-${data.template}`}>
     <div className="preview-top"><span>PORTFOLIO / {data.template.toUpperCase()}</span><span>AVAILABLE FOR OPPORTUNITIES</span></div>
-    <div className="preview-hero"><div><div className="eyebrow">PROFILE & CAREER</div><h2>{data.name}</h2><h3>{data.headline}</h3><p>{data.summary}</p><div className="contact">{[data.email,data.phone,data.linkedin].filter(Boolean).join("　/　")}</div></div><div className="monogram">{data.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("")}</div></div>
+    <div className="preview-hero"><div><div className="eyebrow">PROFILE & CAREER</div><h2>{data.name}</h2><h3>{data.headline}</h3><p>{data.summary}</p><div className="contact">{[data.email,data.phone,data.linkedin].filter(Boolean).join("　/　")}</div></div><div className="monogram">{data.photoUrl?<img src={data.photoUrl} alt={data.name}/>:data.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("")}</div></div>
     {data.experience.length>0&&<section className="preview-section"><h3>EXPERIENCE</h3>{data.experience.map((x,i)=><div className="timeline" key={i}><b>{x.role||x.company}</b><span>{x.company} · {x.dates}</span><p>{x.description}</p></div>)}</section>}
     {data.skills.length>0&&<section className="preview-section"><h3>EXPERTISE</h3><div className="chips">{data.skills.map(x=><span key={x}>{x}</span>)}</div></section>}
     {data.projects.length>0&&<section className="preview-section"><h3>SELECTED WORK</h3><div className="project-grid">{data.projects.map((x,i)=><div key={i}><small>0{i+1} / PROJECT</small><b>{x.name}</b></div>)}</div></section>}
