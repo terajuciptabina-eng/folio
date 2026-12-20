@@ -8,7 +8,7 @@ const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 export const normalizeHeaderNameSpacing = (value: string) => {
   const raw = value.trim();
   if (!/(?:^|\s)(?:\p{L}\s+){2,}\p{L}/u.test(raw)) return clean(raw);
-  return raw.split(/\\s{2,}/).map(part => part.replace(/\s+/g, "")).filter(Boolean).join(" ");
+  return raw.split(/\s{2,}/).map(part => part.replace(/\s+/g, "")).filter(Boolean).join(" ");
 };
 
 const isContact = (s: string) => /@|linkedin\.com|\+?\d[\d\s().-]{7,}\d/i.test(s);
