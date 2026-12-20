@@ -186,7 +186,7 @@ export default function App() {
       if(!detectedName) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon jelas pada bahagian atas dokumen.");
       const data=parseCV(text,detectedName);
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
-      setMessage("Your portfolio is ready. Publishing it automatically…");setAutoPublishAfterUpload(true);
+      setMessage("Your portfolio is ready. Choose a design below, or it will publish automatically shortly.");setAutoPublishAfterUpload(true);
       window.setTimeout(()=>document.getElementById("portfolio-workspace")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to read this CV.");}
     finally {setBusy(false);}
@@ -224,7 +224,7 @@ export default function App() {
     finally {setBusy(false);}
   }
   useEffect(()=>{if(account&&pendingPublish&&!accountLoading){setPendingPublish(false);void publish();}},[account,pendingPublish,accountLoading]);
-  useEffect(()=>{if(autoPublishAfterUpload&&portfolio&&!accountLoading&&!busy){setAutoPublishAfterUpload(false);void publish();}},[autoPublishAfterUpload,portfolio,accountLoading,busy]);
+  useEffect(()=>{if(!autoPublishAfterUpload||!portfolio||accountLoading||busy)return;const timer=window.setTimeout(()=>{setAutoPublishAfterUpload(false);void publish();},8000);return()=>window.clearTimeout(timer);},[autoPublishAfterUpload,portfolio,accountLoading,busy,template]);
 
   async function submitAuth(e:React.FormEvent<HTMLFormElement>) {
     e.preventDefault();setAuthBusy(true);setAuthFeedback("");
