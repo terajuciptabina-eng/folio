@@ -2,6 +2,12 @@
 
 Automatic CV-to-digital-portfolio platform.
 
+## Official Folio contact
+
+**Folio official email:** [folio@hellogomogie.com](mailto:folio@hellogomogie.com)
+
+Use this address for Folio account communications, email verification, password recovery, Premium and payment enquiries, and general customer support. Transactional messages are sent with the display name **Folio**.
+
 ## Product promise
 
 **Upload one CV. Get a professional digital portfolio automatically.**
@@ -67,7 +73,6 @@ Templates share one content schema and rendering contract so users can switch de
 - Fix root causes rather than layering patches.
 - Never commit uploaded CVs, secrets, API keys, or private user data.
 
-
 ## Accounts and Folio Premium
 
 - Visitors can upload a CV, generate a portfolio, publish it and view/share the public URL without creating an account.
@@ -85,13 +90,14 @@ The default gateway URL is the ToyyibPay sandbox (https://dev.toyyibpay.com). Ad
 
 Keep the sandbox URL for testing. After successful end-to-end sandbox tests, change TOYYIBPAY_BASE_URL in wrangler.toml to https://toyyibpay.com for production. The Worker creates bills server-side and verifies the callback signature and transaction status with ToyyibPay before activating Premium.
 
-
 ### Account email delivery
 
 Email verification is required before an account can sign in. Verification links expire after 24 hours. Password reset links expire after one hour, are single-use, and revoke all existing sessions after the password changes. Verification and reset email requests are throttled per email address and client IP.
 
-Transactional email is sent through Resend from the Cloudflare Worker. Configure these server-side settings before enabling account registration:
+Transactional email is sent through Resend from the Cloudflare Worker. The configured sender is `Folio <folio@hellogomogie.com>`, defined as `EMAIL_FROM` in `wrangler.toml`. The `hellogomogie.com` domain must be verified in Resend and the sender address must be permitted by the provider before delivery will work.
+
+Configure the Resend API key as a Cloudflare Worker secret:
 
     npx wrangler secret put RESEND_API_KEY
 
-Set `EMAIL_FROM` as a Worker environment variable to a sender address on a domain verified in Resend (for example, a verified Folio sender on your own domain). Do not put the Resend API key in source control or the browser. Without these settings, registration can create a pending account but email delivery and account activation will not work.
+Do not put the Resend API key in source control or the browser. Without a valid `RESEND_API_KEY` and verified sender domain, verification and password recovery emails cannot be delivered.
