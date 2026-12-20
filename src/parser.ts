@@ -100,7 +100,7 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
   return records;
 }
 
-export function parseCV(text: string): Portfolio {
+export function parseCV(text: string, detectedName = ""): Portfolio {
   // Keep original spacing for name recovery: clean() collapses the double-space
   // word boundaries used by letter-spaced PDF headings/names.
   const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -113,8 +113,9 @@ export function parseCV(text: string): Portfolio {
 
   // parseCV deliberately does not guess a name from the whole document.
   // Reference contacts and referees can contain perfectly valid human names.
-  const rawName = "Your Name";
-  const name = rawName;
+  // The caller supplies a name only when it was confidently found in the CV header.
+  // Never manufacture a placeholder or select a referee as the portfolio owner.
+  const name = clean(detectedName);
 
   // Never promote a wrapped skill bullet (e.g. "Cashier Operations &") into the profile headline.
   const headlineCandidates = lines.filter(l =>
