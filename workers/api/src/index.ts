@@ -477,11 +477,10 @@ export default {
       if (new TextEncoder().encode(contentText).length > 1_000_000) return json({ error: "Portfolio content exceeds the 1 MB limit." }, 413, origin);
       try {
         const account = await currentAccount(req, env);
-        if (!account) return json({ error: "Sign in to save and publish your portfolio." }, 401, origin);
         const existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
           .first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
         if (existing) {
-          if (!account) return json({ error: "Sign in and subscribe to edit a published portfolio." }, 401, origin);
+          if (!account) return json({ error: "Sign in and subscribe to update a published portfolio." }, 401, origin);
           const activeSubscription = await env.DB.prepare("SELECT expires_at FROM subscriptions WHERE account_id=? AND status='active' AND expires_at>CURRENT_TIMESTAMP")
             .bind(account.id).first<{expires_at:string}>();
           if (!activeSubscription) return json({ error: "An active Folio subscription is required to update a published portfolio." }, 403, origin);
