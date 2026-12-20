@@ -254,7 +254,10 @@ function resolveToyyibPayConfig(env: Env, mode: "sandbox" | "live") {
   const prefixedCategory = sandbox ? env.TOYYIBPAY_SANDBOX_CATEGORY_CODE : env.TOYYIBPAY_LIVE_CATEGORY_CODE;
   // Match Ilmu365's backwards-compatible generic secret support, but only
   // when TOYYIBPAY_MODE explicitly identifies the same environment.
-  const legacyMode = normalizeToyyibPayMode(env.TOYYIBPAY_MODE);
+  // Legacy Ilmu365-style generic secrets belong to the explicitly configured
+  // mode; when no mode variable exists, preserve the platform's Sandbox default.
+  // Never reuse one generic credential pair for both Sandbox and Live.
+  const legacyMode = normalizeToyyibPayMode(env.TOYYIBPAY_MODE) || "sandbox";
   const allowLegacy = legacyMode === mode;
   const secretKey = String(prefixedSecret || (allowLegacy ? env.TOYYIBPAY_SECRET_KEY : "") || "").trim();
   const categoryCode = String(prefixedCategory || (allowLegacy ? env.TOYYIBPAY_CATEGORY_CODE : "") || "").trim();
