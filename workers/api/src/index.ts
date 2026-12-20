@@ -872,7 +872,7 @@ export default {
         const data = JSON.parse(row.content) as {
           name?: string; photoUrl?: string; socialImage?: string; headline?: string; summary?: string; email?: string; phone?: string; location?: string; website?: string; linkedin?: string;
           template?: string; skills?: string[]; experience?: { role?: string; company?: string; dates?: string; description?: string }[];
-          projects?: { name?: string; description?: string }[]; education?: string[];
+          projects?: { name?: string; description?: string }[]; education?: string[]; courses?: string[];
         };
         const templateId = ["executive","creative","developer","professional"].includes(String(data.template)) ? String(data.template) : "professional";
         const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" }[c]!));
