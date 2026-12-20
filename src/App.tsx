@@ -11,23 +11,25 @@ const templates: {id: Portfolio["template"];name:string;desc:string}[] = [
 ];
 
 async function buildSocialPreview(name:string,headline:string,photoUrl:string):Promise<string> {
+  await Promise.all([document.fonts.load("700 36px 'DM Sans'"),document.fonts.load("500 18px 'DM Sans'"),document.fonts.load("400 20px 'DM Sans'"),document.fonts.load("700 16px 'DM Mono'")]);
   const canvas=document.createElement("canvas"); canvas.width=1200; canvas.height=630;
   const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("Unable to prepare the share preview image.");
   const dark=ctx.createLinearGradient(0,0,1200,470); dark.addColorStop(0,"#101722"); dark.addColorStop(.62,"#182536"); dark.addColorStop(1,"#0d1722");
   ctx.fillStyle=dark; ctx.fillRect(0,0,1200,470);
-  ctx.save(); ctx.globalAlpha=.30;
+  ctx.save(); ctx.globalAlpha=.24;
   const glass=ctx.createLinearGradient(850,0,1200,450); glass.addColorStop(0,"#526b87"); glass.addColorStop(1,"#172b43");
   ctx.fillStyle=glass; ctx.beginPath(); ctx.moveTo(930,0); ctx.lineTo(1200,0); ctx.lineTo(1200,470); ctx.lineTo(735,470); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle="#d8b76b"; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(930,0); ctx.lineTo(735,470); ctx.moveTo(1040,0); ctx.lineTo(930,470); ctx.stroke();
-  ctx.strokeStyle="rgba(224,233,242,.25)"; ctx.lineWidth=2;
-  for(let x=980;x<1200;x+=54){ctx.beginPath();ctx.moveTo(x,24);ctx.lineTo(x,452);ctx.stroke();}
-  for(let y=80;y<470;y+=66){ctx.beginPath();ctx.moveTo(920,y);ctx.lineTo(1200,y);ctx.stroke();}
+  ctx.strokeStyle="#d8b76b"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(930,0); ctx.lineTo(735,470); ctx.moveTo(1040,0); ctx.lineTo(930,470); ctx.stroke();
   ctx.restore();
-  // Preserve Folio's original simple wordmark and typography; no invented emblem.
-  ctx.fillStyle="#f7f7f4"; ctx.font="700 36px Arial"; ctx.fillText("Folio",78,84);
-  ctx.fillStyle="#d5d9df"; ctx.font="18px Arial"; ctx.fillText("by GomoGie  /  PROFESSIONAL PORTFOLIO",174,82);
-  ctx.strokeStyle="rgba(255,255,255,.30)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(78,112); ctx.lineTo(1122,112); ctx.stroke();
-  const cx=930,cy=278,r=150;
+  // Exact Folio website lockup: lime rounded-square f. mark + lowercase wordmark.
+  ctx.fillStyle="#c8f06a"; ctx.beginPath(); ctx.roundRect(78,48,58,58,11); ctx.fill();
+  ctx.fillStyle="#172638"; ctx.font="700 45px Georgia"; ctx.fillText("f.",91,91);
+  ctx.fillStyle="#f7f7f4"; ctx.font="700 39px 'DM Sans',Arial,sans-serif"; ctx.fillText("folio",151,91);
+  ctx.fillStyle="#c4cbc9"; ctx.font="500 17px 'DM Sans',Arial,sans-serif"; ctx.fillText("by GomoGie",282,90);
+  ctx.strokeStyle="rgba(255,255,255,.30)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(400,57); ctx.lineTo(400,105); ctx.stroke();
+  ctx.fillStyle="#d5d9df"; ctx.font="500 18px 'DM Sans',Arial,sans-serif"; ctx.fillText("PROFESSIONAL PORTFOLIO",424,87);
+  ctx.strokeStyle="rgba(255,255,255,.22)"; ctx.beginPath(); ctx.moveTo(78,128); ctx.lineTo(1122,128); ctx.stroke();
+  const cx=930,cy=286,r=148;
   if(photoUrl){
     const img=new Image(); img.src=photoUrl;
     await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(new Error("The profile photo could not be prepared for the share preview."));});
@@ -36,31 +38,31 @@ async function buildSocialPreview(name:string,headline:string,photoUrl:string):P
     ctx.drawImage(img,cx-w/2,cy-h/2,w,h); ctx.restore();
   } else {
     ctx.fillStyle="#26374a"; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle="#e5c77d"; ctx.font="700 90px Arial"; ctx.textAlign="center"; ctx.fillText(name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),cx,cy+30); ctx.textAlign="left";
+    ctx.fillStyle="#e5c77d"; ctx.font="700 90px 'DM Sans',Arial"; ctx.textAlign="center"; ctx.fillText(name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),cx,cy+30); ctx.textAlign="left";
   }
   ctx.strokeStyle="#e5c77d"; ctx.lineWidth=6; ctx.beginPath(); ctx.arc(cx,cy,r+3,0,Math.PI*2); ctx.stroke();
-  ctx.fillStyle="#d8b76b"; ctx.font="700 16px Arial"; ctx.fillText("PROFESSIONAL PROFILE",78,180);
+  ctx.fillStyle="#d8b76b"; ctx.font="700 16px 'DM Mono',monospace"; ctx.fillText("PROFESSIONAL PROFILE",78,190);
   const maxWidth=600, words=name.trim().split(/\s+/);
-  let nameSize=50; ctx.font="700 "+nameSize+"px Arial";
-  while(nameSize>40&&Math.max(...words.map(w=>ctx.measureText(w).width))>maxWidth){nameSize-=2;ctx.font="700 "+nameSize+"px Arial";}
+  let nameSize=49; ctx.font="700 "+nameSize+"px 'DM Sans',Arial,sans-serif";
+  while(nameSize>38&&Math.max(...words.map(w=>ctx.measureText(w).width))>maxWidth){nameSize-=2;ctx.font="700 "+nameSize+"px 'DM Sans',Arial,sans-serif";}
   const nameLines:string[]=[]; let line="";
   for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){nameLines.push(line);line=word;}else line=test;}
   if(line)nameLines.push(line);
-  let y=250; ctx.fillStyle="#fbfbf8"; ctx.font="700 "+nameSize+"px Arial";
+  let y=258; ctx.fillStyle="#fbfbf8"; ctx.font="700 "+nameSize+"px 'DM Sans',Arial,sans-serif";
   for(const part of nameLines.slice(0,2)){ctx.fillText(part,78,y);y+=nameSize+8;}
   const role=(headline||"Professional Portfolio").replace(/^[•●▪◦‣*\s]+/,"").replace(/\s+/g," ").trim();
-  let roleSize=22; ctx.font="700 "+roleSize+"px Arial";
-  while(roleSize>17&&ctx.measureText(role).width>520){roleSize--;ctx.font="700 "+roleSize+"px Arial";}
-  const pillY=Math.min(374,Math.max(320,y+10)),pillW=Math.min(560,ctx.measureText(role).width+48);
+  let roleSize=21; ctx.font="700 "+roleSize+"px 'DM Sans',Arial,sans-serif";
+  while(roleSize>17&&ctx.measureText(role).width>520){roleSize--;ctx.font="700 "+roleSize+"px 'DM Sans',Arial,sans-serif";}
+  const pillY=Math.min(378,Math.max(320,y+10)),pillW=Math.min(560,ctx.measureText(role).width+48);
   ctx.fillStyle="#e2c16f"; ctx.beginPath(); ctx.roundRect(78,pillY,pillW,48,24); ctx.fill();
-  ctx.fillStyle="#17202a"; ctx.font="700 "+roleSize+"px Arial"; ctx.fillText(role,100,pillY+31);
-  ctx.fillStyle="#f4f4f0"; ctx.font="18px Arial"; ctx.fillText("Experience  /  Expertise  /  Career Highlights",80,440);
+  ctx.fillStyle="#17202a"; ctx.font="700 "+roleSize+"px 'DM Sans',Arial,sans-serif"; ctx.fillText(role,100,pillY+31);
+  ctx.fillStyle="#f4f4f0"; ctx.font="500 18px 'DM Sans',Arial,sans-serif"; ctx.fillText("Experience  /  Expertise  /  Career Highlights",80,440);
   ctx.fillStyle="#f5f4f0"; ctx.fillRect(0,470,1200,160);
-  ctx.fillStyle="#121820"; ctx.font="700 30px Arial";
+  ctx.fillStyle="#121820"; ctx.font="700 30px 'DM Sans',Arial,sans-serif";
   const cardTitle=name.trim()+" — Folio"; ctx.fillText(cardTitle.length>56?cardTitle.slice(0,53)+"…":cardTitle,52,520);
-  ctx.fillStyle="#59616c"; ctx.font="21px Arial";
-  const desc=role; ctx.fillText(desc.length>76?desc.slice(0,73)+"…":desc,52,562);
-  ctx.fillStyle="#1d2732"; ctx.font="21px Arial"; ctx.fillText("↗  folio.hellogomogie.com",52,608);
+  ctx.fillStyle="#59616c"; ctx.font="500 21px 'DM Sans',Arial,sans-serif";
+  ctx.fillText(role.length>76?role.slice(0,73)+"…":role,52,562);
+  ctx.fillStyle="#1d2732"; ctx.font="500 21px 'DM Sans',Arial,sans-serif"; ctx.fillText("↗  folio.hellogomogie.com",52,608);
   return canvas.toDataURL("image/jpeg",.92);
 }
 
