@@ -254,7 +254,10 @@ function resolveToyyibPayConfig(env: Env, mode: "sandbox" | "live") {
   const prefixedCategory = sandbox ? env.TOYYIBPAY_SANDBOX_CATEGORY_CODE : env.TOYYIBPAY_LIVE_CATEGORY_CODE;
   // Match Ilmu365's backwards-compatible generic secret support, but only
   // when TOYYIBPAY_MODE explicitly identifies the same environment.
-  const legacyMode = normalizeToyyibPayMode(env.TOYYIBPAY_MODE);
+  // Legacy Ilmu365-style generic secrets belong to the explicitly configured
+  // mode; when no mode variable exists, preserve the platform's Sandbox default.
+  // Never reuse one generic credential pair for both Sandbox and Live.
+  const legacyMode = normalizeToyyibPayMode(env.TOYYIBPAY_MODE) || "sandbox";
   const allowLegacy = legacyMode === mode;
   const secretKey = String(prefixedSecret || (allowLegacy ? env.TOYYIBPAY_SECRET_KEY : "") || "").trim();
   const categoryCode = String(prefixedCategory || (allowLegacy ? env.TOYYIBPAY_CATEGORY_CODE : "") || "").trim();
@@ -501,8 +504,8 @@ export default {
         const form = new URLSearchParams({
           userSecretKey: gateway.secretKey,
           categoryCode: gateway.categoryCode,
-          billName: "Folio Subscription 30 Days",
-          billDescription: "Folio subscription for 30 days",
+          billName: "Folio Premium 30 Days",
+          billDescription: "Folio Premium subscription for 30 days",
           billPriceSetting: "1",
           billPayorInfo: "1",
           billAmount: "990",
@@ -511,19 +514,34 @@ export default {
           billExternalReferenceNo: orderId,
           billTo: account.full_name,
           billEmail: account.email,
-          billPhone: account.phone
+          billPhone: account.phone,
+          billContentEmail: "0",
+          billChargeToCustomer: "0",
+          billExpiryDays: "3"
         });
-        const response = await fetch(base + "/index.php/api/createBill", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form });
+        const response = await fetch(base + "/index.php/api/createBill", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form.toString() });
         const raw = await response.text();
-        let result: Array<{BillCode?:string}> = [];
-        try { result = JSON.parse(raw) as typeof result; } catch { throw new Error("ToyyibPay returned an invalid bill response."); }
-        const billCode = result[0]?.BillCode;
-        if (!response.ok || !billCode) throw new Error("ToyyibPay could not create the payment bill.");
-        await env.DB.prepare("UPDATE payments SET bill_code=?,updated_at=CURRENT_TIMESTAMP WHERE order_id=?").bind(billCode, orderId).run();
-        return json({ checkoutUrl: base + "/" + encodeURIComponent(billCode), orderId, amount: "RM9.90", durationDays: 30 }, 200, origin);
-      } catch {
+        let result: any = null;
+        try { result = JSON.parse(raw); } catch { /* handled below with a redacted diagnostic */ }
+        const billCode = Array.isArray(result) ? result[0]?.BillCode : result?.BillCode;
+        if (!response.ok || !billCode) {
+          const providerMessage = Array.isArray(result) ? result[0]?.msg : result?.msg ?? result?.result ?? result;
+          let diagnostic = typeof providerMessage === "string" ? providerMessage : raw || "INVALID_CREATE_BILL_RESPONSE";
+          diagnostic = String(diagnostic)
+            .replaceAll(gateway.secretKey, "[REDACTED]")
+            .replaceAll(gateway.categoryCode, "[REDACTED]")
+            .replace(/[\\r\\n\\t]+/g, " ")
+            .trim()
+            .slice(0, 180);
+          throw new Error("TOYYIBPAY_CREATE_BILL_REJECTED: " + (diagnostic || "EMPTY_RESPONSE"));
+        }
+        await env.DB.prepare("UPDATE payments SET bill_code=?,updated_at=CURRENT_TIMESTAMP WHERE order_id=?").bind(String(billCode), orderId).run();
+        return json({ checkoutUrl: base + "/" + encodeURIComponent(String(billCode)), orderId, amount: "RM9.90", durationDays: 30 }, 200, origin);
+      } catch (error) {
         await env.DB.prepare("UPDATE payments SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE order_id=? AND status='pending'").bind(orderId).run();
-        return json({ error: "Unable to create a ToyyibPay bill. Please try again." }, 502, origin);
+        const diagnostic = error instanceof Error ? error.message.slice(0, 220) : "UNKNOWN";
+        console.error("Folio ToyyibPay create bill failed", { diagnostic, orderId });
+        return json({ error: "Unable to create a ToyyibPay bill: " + diagnostic }, 502, origin);
       }
     }
     if (path === "/api/billing/callback" && req.method === "POST") {

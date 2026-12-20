@@ -1,6 +1,8 @@
 name = "folio-api"
 main = "workers/api/src/index.ts"
 compatibility_date = "2026-12-20"
+# Preserve dashboard-managed Worker variables not declared in this file.
+keep_vars = true
 
 [triggers]
 crons = ["0 * * * *"]
