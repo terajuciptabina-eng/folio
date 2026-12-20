@@ -214,16 +214,17 @@ export async function extractCVName(file: File): Promise<string> {
     const pageHeight = Math.abs(page.view[3] - page.view[1]) || 800;
     const headerItems = content.items
       .filter((item): item is typeof item & { str: string; transform: number[]; width?: number } => "str" in item && "transform" in item)
-      .map(item => ({ text: item.str.trim(), x: item.transform[4], y: pageTop - item.transform[5] }))
-      .filter(item => item.text && item.y >= -2 && item.y <= pageHeight * 0.35);
-    const rows: { y: number; parts: { x: number; text: string }[] }[] = [];
+      .map(item => ({ text: item.str.trim(), x: item.transform[4], y: pageTop - item.transform[5], size: Math.hypot(item.transform[0] || 0, item.transform[1] || 0) }))
+      .filter(item => item.text && item.y >= -2 && item.y <= pageHeight * 0.9);
+    const rows: { y: number; size: number; parts: { x: number; text: string }[] }[] = [];
     for (const item of headerItems) {
       let row = rows.find(candidate => Math.abs(candidate.y - item.y) <= 3);
-      if (!row) { row = { y: item.y, parts: [] }; rows.push(row); }
+      if (!row) { row = { y: item.y, size: item.size, parts: [] }; rows.push(row); }
+      else row.size = Math.max(row.size, item.size);
       row.parts.push({ x: item.x, text: item.text });
     }
     const candidates = rows
-      .sort((x, y) => x.y - y.y)
+      .sort((x, y) => y.size - x.size || x.y - y.y)
       .map(row => row.parts.sort((x, y) => x.x - y.x).map(part => part.text).join(" "))
       .map(clean)
       .filter(looksLikePersonName);
