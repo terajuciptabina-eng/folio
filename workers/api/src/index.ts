@@ -286,6 +286,8 @@ export default {
         const secret=mode==="live"?env.TOYYIBPAY_LIVE_SECRET_KEY:env.TOYYIBPAY_SANDBOX_SECRET_KEY;
         const category=mode==="live"?env.TOYYIBPAY_LIVE_CATEGORY_CODE:env.TOYYIBPAY_SANDBOX_CATEGORY_CODE;
         if(!secret||!category)return json({error:"The selected environment is missing its Cloudflare Worker secret or category code."},409,origin);
+        const pending=await env.DB.prepare("SELECT COUNT(*) AS total FROM payments WHERE status='pending'").first<{total:number}>();
+        if((pending?.total||0)>0)return json({error:"Cannot change payment environment while there are pending transactions. Wait for them to complete or fail, then try again."},409,origin);
         const previous=await toyyibPayConfig(env);
         await env.DB.prepare("INSERT INTO admin_settings (setting_key,setting_value,updated_by,updated_at) VALUES ('toyyibpay_mode',?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(mode,actor.email).run();
         await audit("payment.mode.changed","payment_gateway",{from:previous.mode,to:mode});
@@ -496,7 +498,7 @@ export default {
     }
     if (path === "/api/billing/callback" && req.method === "POST") {
       let gateway: ReturnType<typeof toyyibPayConfig>;
-      try { gateway = toyyibPayConfig(env); } catch { return new Response("Gateway configuration invalid", { status: 503 }); }
+      try { gateway = await toyyibPayConfig(env); } catch { return new Response("Gateway configuration invalid", { status: 503 }); }
       if (!gateway.secretKey) return new Response("Gateway not configured", { status: 503 });
       const form = await req.formData();
       const status = String(form.get("status") || ""), orderId = String(form.get("order_id") || "");
