@@ -93,7 +93,41 @@ export default function App() {
   const publicRoute=Boolean(publicSlug);
   const [publicLoading,setPublicLoading]=useState(publicRoute);
   const [publicNotFound,setPublicNotFound]=useState(false);
+  const [account,setAccount]=useState<{id:string;fullName:string;email:string;phone:string}|null>(null);
+  const [premium,setPremium]=useState(false);
+  const [accountLoading,setAccountLoading]=useState(true);
+  const [authMode,setAuthMode]=useState<"login"|"register"|"forgot"|null>(null);
+  const [resetToken,setResetToken]=useState(new URLSearchParams(location.search).get("reset")||"");
+  const [resetPassword,setResetPassword]=useState("");
+  const [resetConfirm,setResetConfirm]=useState("");
+  const [resetBusy,setResetBusy]=useState(false);
+  const [authName,setAuthName]=useState("");
+  const [authEmail,setAuthEmail]=useState("");
+  const [authPhone,setAuthPhone]=useState("");
+  const [authPassword,setAuthPassword]=useState("");
+  const [authBusy,setAuthBusy]=useState(false);
+  const [showPremium,setShowPremium]=useState(false);
+  const [billingBusy,setBillingBusy]=useState(false);
+  const [myPortfolios,setMyPortfolios]=useState<Array<{slug:string;name:string;updatedAt:string;content:Portfolio}>>([]);
+  const [portfoliosLoading,setPortfoliosLoading]=useState(false);
+  const [portfoliosError,setPortfoliosError]=useState("");
+
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
+  useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setPremium(Boolean(data.premium));}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
+  useEffect(()=>{const params=new URLSearchParams(location.search);if(params.get("verified")==="1")setMessage("Email verified. You can now sign in.");},[]);
+  useEffect(()=>{
+    if(!account){setMyPortfolios([]);return;}
+    let active=true;setPortfoliosLoading(true);setPortfoliosError("");
+    fetch("/api/portfolios").then(async r=>{const data:any=await r.json();if(!r.ok)throw new Error(data.error||"Unable to load portfolios.");return data;})
+      .then((data:any)=>{if(active)setMyPortfolios(Array.isArray(data.portfolios)?data.portfolios:[]);})
+      .catch((e)=>{if(active)setPortfoliosError(e instanceof Error?e.message:"Unable to load portfolios.");})
+      .finally(()=>{if(active)setPortfoliosLoading(false);});
+    return()=>{active=false;};
+  },[account]);
+  function openSavedPortfolio(item:{slug:string;name:string;updatedAt:string;content:Portfolio}){
+    const p=item.content;setPortfolio(p);setTemplate(p.template||"executive");setName(p.name||item.name);setHeadline(p.headline||"");setSummary(p.summary||"");setPhotoUrl(p.photoUrl||"");setPublished(true);setEditing(false);setFileName("Saved portfolio");setMessage("Your saved portfolio is ready to edit.");window.scrollTo({top:0,behavior:"smooth"});
+  }
+
   useEffect(()=>{ if(!publicRoute)return; let active=true; fetch("/api/portfolio/"+encodeURIComponent(publicSlug)).then(async r=>r.ok?await r.json():null).then((row: unknown)=>{if(!active)return;const record=row as {content?: unknown}|null;if(record?.content){const p=record.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPhotoUrl(p.photoUrl||"");setPublished(true);}else setPublicNotFound(true);}).catch(()=>{if(active)setPublicNotFound(true);}).finally(()=>{if(active)setPublicLoading(false);});return()=>{active=false;}; },[]);
 
   async function handleFile(file?:File) {
@@ -110,25 +144,85 @@ export default function App() {
   }
   async function publish() {
     if(!portfolio)return;
+    if(published){if(!account){setAuthMode("login");return;}if(!premium){setShowPremium(true);return;}}
     const slug=name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
     const final={...portfolio,sourceText:"",name,headline,summary,photoUrl,template,slug};
+    const claimToken=localStorage.getItem("folio_claim_"+slug)||undefined;
     setBusy(true);setMessage("Preparing your share preview…");
     try {
       const socialImage=await buildSocialPreview(name,headline,photoUrl);
       const publishContent={...final,socialImage};
       setMessage("Publishing your portfolio…");
-      const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:publishContent})});
-      const result=await response.json().catch(()=>({error:"The publishing service returned an unreadable response."})) as {error?:string;slug?:string;url?:string};
-      if(!response.ok) throw new Error(result.error||`Publishing failed (HTTP ${response.status}).`);
+      const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:publishContent,claimToken})});
+      const result=await response.json().catch(()=>({error:"The publishing service returned an unreadable response."})) as {error?:string;slug?:string;url?:string;claimToken?:string};
+      if(!response.ok) throw new Error(result.error||("Publishing failed (HTTP "+response.status+")."));
       const publishedSlug=result.slug||final.slug;
+      if(result.claimToken)localStorage.setItem("folio_claim_"+publishedSlug,result.claimToken);
       const publishedPortfolio={...publishContent,slug:publishedSlug};
       setPortfolio(publishedPortfolio);setPublished(true);setEditing(false);
       setMessage("Your portfolio is live.");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to publish this portfolio.");}
     finally {setBusy(false);}
   }
+  async function submitAuth(e:React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();setAuthBusy(true);
+    try {
+      const endpoint=authMode==="forgot"?"forgot-password":authMode;
+      const payload=authMode==="forgot"?{email:authEmail}:{fullName:authName,email:authEmail,phone:authPhone,password:authPassword};
+      const response=await fetch("/api/auth/"+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      const data:any=await response.json();
+      if(!response.ok)throw new Error(data.error||"Unable to complete this request.");
+      if(authMode==="register"){
+        setAuthMode(null);setAuthPassword("");setMessage(data.message||"Account created. Check your email to verify your address.");
+      }else if(authMode==="forgot"){
+        setAuthMode(null);setMessage(data.message||"If a verified account exists, reset instructions have been sent.");
+      }else{
+        setAccount(data.account);setPremium(Boolean(data.premium));setAuthMode(null);setAuthPassword("");setMessage("You are signed in.");
+        if(!data.premium)setShowPremium(true);
+      }
+    } catch(err){setMessage(err instanceof Error?err.message:"Unable to complete this request.");}
+    finally{setAuthBusy(false);}
+  }
+  async function resendVerification(){
+    if(!authEmail.trim()){setMessage("Enter your email address first.");return;}
+    setAuthBusy(true);
+    try{
+      const response=await fetch("/api/auth/verification/resend",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:authEmail})});
+      const data:any=await response.json();if(!response.ok)throw new Error(data.error||"Unable to resend verification.");
+      setMessage(data.message||"If your account needs verification, a new link has been sent.");
+    }catch(err){setMessage(err instanceof Error?err.message:"Unable to resend verification.");}
+    finally{setAuthBusy(false);}
+  }
+  async function submitReset(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    if(resetPassword!==resetConfirm){setMessage("The passwords do not match.");return;}
+    setResetBusy(true);
+    try{
+      const response=await fetch("/api/auth/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:resetToken,password:resetPassword})});
+      const data:any=await response.json();if(!response.ok)throw new Error(data.error||"Unable to reset password.");
+      setResetToken("");setResetPassword("");setResetConfirm("");history.replaceState(null,"",location.pathname);
+      setMessage(data.message||"Password updated. Sign in with your new password.");setAuthMode("login");
+    }catch(err){setMessage(err instanceof Error?err.message:"Unable to reset password.");}
+    finally{setResetBusy(false);}
+  }
+  async function signOut(){
+    await fetch("/api/auth/logout",{method:"POST"});
+    setAccount(null);setPremium(false);setMessage("You have signed out.");
+  }
+  async function startPremium(){
+    setBillingBusy(true);
+    try {
+      const response=await fetch("/api/billing/create",{method:"POST"});
+      const data:any=await response.json();
+      if(!response.ok)throw new Error(data.error||"Unable to start checkout.");
+      location.href=data.checkoutUrl;
+    } catch(err){setMessage(err instanceof Error?err.message:"Unable to start checkout.");setShowPremium(false);}
+    finally{setBillingBusy(false);}
+  }
   function download() {
     if(!portfolio)return;
+    if(!account){setAuthMode("login");return;}
+    if(!premium){setShowPremium(true);return;}
     setMessage("Choose Save as PDF in your browser's print dialog.");
     window.setTimeout(()=>window.print(),80);
   }
@@ -139,7 +233,7 @@ export default function App() {
     {!publicLoading&&portfolio&&<><PortfolioPreview data={portfolio}/><footer className="public-footer"><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer></>}
   </main>;
   return <main className="shell">
-    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span></nav>
+    <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><div className="nav-account"><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>document.getElementById("my-portfolios")?.scrollIntoView({behavior:"smooth"})}>My portfolios</button><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>void signOut()}>Sign out</button></>:<button className="nav-link" onClick={()=>setAuthMode("login")}>Sign in</button>}</div></nav>
     <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically.</p>
       <label className="upload-card" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void handleFile(e.dataTransfer.files[0]);}}>
         <input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>void handleFile(e.target.files?.[0])}/>
@@ -148,8 +242,12 @@ export default function App() {
       </label>
       <div className="status-line">{message}</div>
     </section>
+    {account&&<section className="my-portfolios" id="my-portfolios">
+      <div className="my-portfolios-head"><div><div className="eyebrow">YOUR FOLIO LIBRARY</div><h2>My portfolios</h2><p>Return to a portfolio you've already created.</p></div><span className="portfolio-count">{myPortfolios.length} {myPortfolios.length===1?"PORTFOLIO":"PORTFOLIOS"}</span></div>
+      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Open editor</button></div></article>)}</div>}
+    </section>}
     {portfolio&&<section className="workspace">
-      <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>setEditing(!editing)}>{editing?"Close editor":"Edit details"}</button></div>
+      <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!account){setAuthMode("login");return;}if(!premium){setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":premium?"Edit details":"Unlock editing"}</button></div>
       {editing&&<div className="editor">
         <div className="editor-section-title">PROFILE</div>
         <label>Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your full name"/></label>
@@ -190,6 +288,37 @@ export default function App() {
     </section>}
     <section className="how"><div className="eyebrow">THE SIMPLE WAY TO STAND OUT</div><div className="steps"><div><b>01</b><h3>Upload</h3><p>Give Folio your existing CV.</p></div><div><b>02</b><h3>Organise</h3><p>Your story is organised into a professional portfolio.</p></div><div><b>03</b><h3>Go live</h3><p>Get a shareable digital presence.</p></div></div></section>
     <footer><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer>
+    {resetToken&&<div className="modal-backdrop" role="presentation"><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+      <div className="eyebrow">ACCOUNT SECURITY</div><h2 id="reset-title">Choose a new password</h2><p>Your reset link is valid for one hour. Use at least 12 characters.</p>
+      <form onSubmit={submitReset}>
+        <label>New password<input required type="password" minLength={12} autoComplete="new-password" value={resetPassword} onChange={e=>setResetPassword(e.target.value)}/></label>
+        <label>Confirm new password<input required type="password" minLength={12} autoComplete="new-password" value={resetConfirm} onChange={e=>setResetConfirm(e.target.value)}/></label>
+        <button className="primary modal-submit" disabled={resetBusy}>{resetBusy?"Updating…":"Update password"}</button>
+      </form>
+    </section></div>}
+    {authMode&&<div className="modal-backdrop" role="presentation" onClick={()=>setAuthMode(null)}><section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={e=>e.stopPropagation()}>
+      <button className="modal-close" type="button" onClick={()=>setAuthMode(null)} aria-label="Close">×</button>
+      <div className="eyebrow">YOUR FOLIO ACCOUNT</div><h2 id="auth-title">{authMode==="register"?"Create your account":authMode==="forgot"?"Reset your password":"Welcome back"}</h2>
+      <p>{authMode==="register"?"Create an account. We'll email you a verification link before sign-in is enabled.":authMode==="forgot"?"Enter your account email and we'll send a secure reset link if it exists.":"Sign in to access editing and PDF export."}</p>
+      <form onSubmit={submitAuth}>
+        {authMode==="register"&&<><label>Full name<input required autoComplete="name" value={authName} onChange={e=>setAuthName(e.target.value)}/></label><label>Phone number<input required autoComplete="tel" value={authPhone} onChange={e=>setAuthPhone(e.target.value)} placeholder="0123456789"/></label></>}
+        <label>Email address<input required type="email" autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/></label>
+        {authMode!=="forgot"&&<label>Password<input required type="password" minLength={12} autoComplete={authMode==="register"?"new-password":"current-password"} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder={authMode==="register"?"At least 12 characters":""}/></label>}
+        <button className="primary modal-submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="register"?"Create account":authMode==="forgot"?"Send reset link":"Sign in"}</button>
+      </form>
+      {authMode==="login"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("forgot")}>Forgot password?</button>}
+      {authMode==="login"&&<button className="modal-switch" type="button" disabled={authBusy} onClick={()=>void resendVerification()}>Resend verification email</button>}
+      {authMode!=="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode(authMode==="register"?"login":"register")}>{authMode==="register"?"Already have an account? Sign in":"New to Folio? Create an account"}</button>}
+      {authMode==="forgot"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("login")}>Back to sign in</button>}
+    </section></div>}
+    {showPremium&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowPremium(false)}><section className="account-modal premium-modal" role="dialog" aria-modal="true" aria-labelledby="premium-title" onClick={e=>e.stopPropagation()}>
+      <button className="modal-close" type="button" onClick={()=>setShowPremium(false)} aria-label="Close">×</button>
+      <div className="eyebrow">FOLIO PREMIUM</div><h2 id="premium-title">Your portfolio.<br/>Your control.</h2>
+      <div className="premium-price">RM9.90 <span>/ 30 days</span></div>
+      <ul><li>Edit every section of your portfolio</li><li>Save your portfolio as an A4 PDF</li><li>Update your published portfolio</li><li>Public portfolio remains accessible after expiry</li></ul>
+      <button className="primary modal-submit" disabled={billingBusy||!account} onClick={()=>void startPremium()}>{billingBusy?"Preparing checkout…":"Continue to ToyyibPay"}</button>
+      <p className="modal-note">Manual renewal. Your Premium access lasts 30 days after payment is verified.</p>
+    </section></div>}
   </main>;
 }
 
