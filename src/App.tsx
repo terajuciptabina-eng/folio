@@ -402,13 +402,25 @@ export default function App() {
 }
 
 function PortfolioPreview({data}:{data:Portfolio}) {
-  return <article className={`preview theme-${data.template}`}>
-    <div className="preview-top"><span>PORTFOLIO / {data.template.toUpperCase()}</span><span>AVAILABLE FOR OPPORTUNITIES</span></div>
-    <div className="preview-hero"><div><div className="eyebrow">PROFILE & CAREER</div><h2>{data.name}</h2><h3>{data.headline}</h3><p>{data.summary}</p><div className="contact">{[data.email,data.phone,data.linkedin].filter(Boolean).join("　/　")}</div></div><div className="monogram">{data.photoUrl?<img src={data.photoUrl} alt={data.name}/>:data.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("")}</div></div>
-    {data.experience.length>0&&<section className="preview-section"><h3>EXPERIENCE</h3>{data.experience.map((x,i)=><div className="timeline" key={i}><b>{x.role||x.company}</b><span>{x.company} · {x.dates}</span><p>{x.description}</p></div>)}</section>}
-    {data.skills.length>0&&<section className="preview-section"><h3>EXPERTISE</h3><div className="chips">{data.skills.map(x=><span key={x}>{x}</span>)}</div></section>}
-    {data.projects.length>0&&<section className="preview-section"><h3>SELECTED WORK</h3><div className="project-grid">{data.projects.map((x,i)=><div key={i}><small>0{i+1} / PROJECT</small><b>{x.name}</b></div>)}</div></section>}
-    {data.education.length>0&&<section className="preview-section"><h3>EDUCATION & CREDENTIALS</h3>{data.education.map((x,i)=><p key={i}>{x}</p>)}</section>}
-    <div className="preview-foot"><b>{data.name}</b><span>PROFESSIONAL PORTFOLIO</span></div>
+  const initials=data.name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase();
+  const headline=(data.headline||"").replace(/^[•●▪◦‣*\s]+/,"").replace(/[&,:;–—-]+\s*$/,"").trim();
+  return <article className="live-preview">
+    <div className="live-preview-top"><a className="live-brand" href="#"><em>f.</em> folio<small>BY GOMOGIE</small></a><span>PROFESSIONAL PORTFOLIO</span></div>
+    <section className="live-hero">
+      <div className="live-hero-copy"><div className="live-eyebrow">PROFESSIONAL PROFILE /</div><h2>{data.name}</h2>{headline&&<h3>{headline}</h3>}{data.summary&&<p>{data.summary}</p>}{data.location&&<div className="live-meta"><span>✳ {data.location}</span></div>}</div>
+      <div className="live-portrait">{data.photoUrl?<img src={data.photoUrl} alt={data.name}/>:<b>{initials}</b>}</div>
+      <div className="live-scroll">SCROLL TO EXPLORE ↓</div>
+    </section>
+    {(data.experience.length>0||data.projects.length>0||data.skills.length>0)&&<div className="live-stats">
+      {data.experience.length>0&&<div><strong>{String(data.experience.length).padStart(2,"0")}</strong><span>Career chapters</span></div>}
+      {data.projects.length>0&&<div><strong>{String(data.projects.length).padStart(2,"0")}</strong><span>Selected projects</span></div>}
+      {data.skills.length>0&&<div><strong>{String(data.skills.length).padStart(2,"0")}</strong><span>Areas of expertise</span></div>}
+    </div>}
+    {data.projects.length>0&&<section className="live-section"><div className="live-section-head"><div><div className="live-eyebrow">01 / SELECTED WORK</div><h3>Ideas into<br/>impact.</h3></div><p>A selection of projects and contributions that reflect the work, thinking and experience behind this journey.</p></div><div className="live-work-grid">{data.projects.map((x,i)=><article className="live-work-card" key={i}><div className={"live-work-art art-"+(i%4)}><span>0{i+1}</span><b>{x.name}</b><i>SELECTED WORK</i></div><div className="live-work-copy"><strong>{x.name}</strong>{x.description&&<p>{x.description}</p>}</div></article>)}</div></section>}
+    {data.experience.length>0&&<section className="live-section"><div className="live-section-head"><div><div className="live-eyebrow">02 / THE JOURNEY</div><h3>Experience<br/>that moves.</h3></div><p>Professional milestones, roles and the people and teams behind the work.</p></div><div className="live-career-list">{data.experience.map((x,i)=><article className="live-career-row" key={i}><div className="live-career-index">0{i+1}</div><div><div className="live-career-date">{x.dates}</div><h4>{x.role||x.company}</h4><div className="live-career-company">{x.company}</div>{x.description&&<ul>{x.description.split(" • ").map((point,j)=><li key={j}>{point}</li>)}</ul>}</div></article>)}</div></section>}
+    {data.skills.length>0&&<section className="live-section"><div className="live-section-head"><div><div className="live-eyebrow">03 / EXPERTISE</div><h3>What I bring<br/>to the table.</h3></div></div><div className="live-skill-cloud">{data.skills.map(x=><span key={x}>{x}</span>)}</div></section>}
+    {data.education.length>0&&<section className="live-section"><div className="live-section-head"><div><div className="live-eyebrow">04 / BACKGROUND</div><h3>Learning never<br/>stands still.</h3></div></div><div className="live-edu-grid">{data.education.map((x,i)=><div key={i}>{x}</div>)}</div></section>}
+    <section className="live-section"><div className="live-contact"><div><div className="live-contact-eyebrow">HAVE A PROJECT / AN OPPORTUNITY?</div><h3>Let's make<br/>what's next.</h3><div className="live-contact-links">{data.email&&<a href={"mailto:"+data.email}>Email ↗</a>}{data.phone&&<a href={"tel:"+data.phone.replace(/[^+\d]/g,"")}>Call ↗</a>}{data.linkedin&&<a href={"https://"+data.linkedin.replace(/^https?:\/\//,"")} target="_blank" rel="noreferrer">LinkedIn ↗</a>}{data.website&&<a href={"https://"+data.website.replace(/^https?:\/\//,"")} target="_blank" rel="noreferrer">Website ↗</a>}</div></div><p>Open to meaningful conversations, new collaborations and opportunities to create something valuable.</p></div></section>
+    <div className="live-preview-foot"><span>© {new Date().getFullYear()} {data.name}</span><span>CRAFTED WITH FOLIO BY GOMOGIE</span></div>
   </article>;
 }
