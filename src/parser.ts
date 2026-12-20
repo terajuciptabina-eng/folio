@@ -41,6 +41,7 @@ function collectSections(lines: string[]) {
   for (const raw of lines) {
     const line = clean(raw);
     if (!line) continue;
+    if (/^\\[\\[FOLIO_COLUMN_\\d+\\]\\]$/.test(line)) { current = ""; continue; }
     const exactHeading = headingKind(line);
     if (exactHeading) { current = exactHeading; result[current] ||= []; continue; }
     const embedded = splitHeading(line);
