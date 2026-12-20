@@ -114,7 +114,7 @@ export default function App() {
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
   useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setPremium(Boolean(data.premium));}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
-  useEffect(()=>{const params=new URLSearchParams(location.search);if(params.get("verified")==="1")setMessage("Email verified. You can now sign in.");},[]);
+  useEffect(()=>{const params=new URLSearchParams(location.search);if(params.get("verified")==="1")setMessage("Email verified. You can now sign in.");if(params.get("oauth")==="success"){setMessage("You are signed in.");history.replaceState(null,"",location.pathname);}else if(params.get("oauth")==="failed"){setMessage(params.get("reason")||"Sign-in could not be completed.");history.replaceState(null,"",location.pathname);}},[]);
   useEffect(()=>{
     if(!account){setMyPortfolios([]);return;}
     let active=true;setPortfoliosLoading(true);setPortfoliosError("");
@@ -300,6 +300,11 @@ export default function App() {
       <button className="modal-close" type="button" onClick={()=>setAuthMode(null)} aria-label="Close">×</button>
       <div className="eyebrow">YOUR FOLIO ACCOUNT</div><h2 id="auth-title">{authMode==="register"?"Create your account":authMode==="forgot"?"Reset your password":"Welcome back"}</h2>
       <p>{authMode==="register"?"Create an account. We'll email you a verification link before sign-in is enabled.":authMode==="forgot"?"Enter your account email and we'll send a secure reset link if it exists.":"Sign in to access editing and PDF export."}</p>
+      {authMode!=="forgot"&&<div className="oauth-options">
+        <a className="oauth-button" href="/api/auth/oauth/google"><span className="oauth-google-mark">G</span>Continue with Google</a>
+        <a className="oauth-button" href="/api/auth/oauth/facebook"><span className="oauth-facebook-mark">f</span>Continue with Facebook</a>
+        <div className="oauth-divider"><span>OR CONTINUE WITH EMAIL</span></div>
+      </div>}
       <form onSubmit={submitAuth}>
         {authMode==="register"&&<><label>Full name<input required autoComplete="name" value={authName} onChange={e=>setAuthName(e.target.value)}/></label><label>Phone number<input required autoComplete="tel" value={authPhone} onChange={e=>setAuthPhone(e.target.value)} placeholder="0123456789"/></label></>}
         <label>Email address<input required type="email" autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/></label>
