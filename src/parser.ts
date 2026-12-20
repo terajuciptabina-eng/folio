@@ -169,7 +169,6 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
     });
   };
   const headlineCandidates = lines.filter(l =>
-  const headlineCandidates = lines.filter(l =>
     l !== name && l.length >= 10 && l.length <= 90 && !isContact(l) &&
     !isBullet(l) && !isLikelyHeading(l) && !beginsWithSectionHeading(l) &&
     !/[&,/\\-]$/.test(l) &&
@@ -207,7 +206,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   let experience = parseExperience(sections.experience || []);
   if (!experience.length && lines.some(isDateLine)) experience = parseExperience(lines);
 
-  const educationLines = (sections.education || []).filter(x => !/(credentials recorded in original CV:|^credentials:|^software:|^industry engagement:|^work experiences?\\b|^employment history\\b|^career history\\b)/i.test(x)).map(stripBullet).filter(x => x.length > 4);
+  const educationLines = (sections.education || []).filter(x => !/(credentials recorded in original CV:|^credentials:|^software:|^industry engagement:|^work experiences?\b|^employment history\b|^career history\b)/i.test(x)).map(stripBullet).filter(x => x.length > 4);
   const educationGroups: string[] = [];
   for (const line of educationLines) {
     if (/^(universiti|university|college|polytechnic|politeknik|institute|institut|school|sekolah|certificate|sijil|diploma|bachelor|master|phd|spm|pmr|upsr|stpm)\b/i.test(line) || !educationGroups.length) educationGroups.push(line);
