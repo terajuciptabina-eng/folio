@@ -119,6 +119,40 @@ export default function App() {
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
   useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setBillingPhone(data.account?.phone||"");setPremium(Boolean(data.premium));if(data.account){try{const raw=sessionStorage.getItem("folio_pending_publish");if(raw){const draft=JSON.parse(raw) as {portfolio:Portfolio;name:string;headline:string;summary:string;photoUrl:string;template:Portfolio["template"]};setPortfolio(draft.portfolio);setName(draft.name);setHeadline(draft.headline);setSummary(draft.summary);setPhotoUrl(draft.photoUrl);setTemplate(draft.template);setPendingPublish(true);setMessage("Signed in. Restoring your portfolio preview…");}}catch{sessionStorage.removeItem("folio_pending_publish");}}}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
+  useEffect(()=>{
+    const params=new URLSearchParams(location.search);
+    const paymentState=params.get("payment");
+    if(!paymentState||!["return","pending","success"].includes(paymentState))return;
+    let cancelled=false;
+    let attempts=0;
+    let timer:number|undefined;
+    const refresh=async()=>{
+      attempts++;
+      try{
+        if(paymentState!=="success"){
+          await fetch("/api/billing/reconcile",{method:"GET",credentials:"same-origin",headers:{"Accept":"application/json"}});
+        }
+        const response=await fetch("/api/auth/me",{credentials:"same-origin",headers:{"Accept":"application/json"}});
+        const data:any=await response.json();
+        if(cancelled)return;
+        setAccount(data.account||null);
+        setBillingPhone(data.account?.phone||"");
+        setPremium(Boolean(data.premium));
+        if(data.premium){
+          setMessage("Payment confirmed. Folio Premium is active for 30 days.");
+          history.replaceState(null,"",location.pathname);
+          return;
+        }
+        if(attempts<8){timer=window.setTimeout(refresh,2500);return;}
+        setMessage("Your payment is being verified. Please do not pay again; refresh this page shortly.");
+      }catch{
+        if(!cancelled&&attempts<8)timer=window.setTimeout(refresh,2500);
+        else if(!cancelled)setMessage("Payment verification is taking longer than expected. Please do not pay again.");
+      }
+    };
+    void refresh();
+    return()=>{cancelled=true;if(timer!==undefined)window.clearTimeout(timer);};
+  },[]);
   useEffect(()=>{const params=new URLSearchParams(location.search);const claimSlug=params.get("claim");if(claimSlug&&/^[a-z0-9-]{1,48}$/.test(claimSlug)){localStorage.setItem("folio_pending_claim",claimSlug);setAuthMode("login");}if(params.get("verified")==="1")setMessage("Email verified. You can now sign in.");if(params.get("oauth")==="success"){setMessage("You are signed in.");history.replaceState(null,"",location.pathname);}else if(params.get("oauth")==="failed"){setMessage(params.get("reason")||"Sign-in could not be completed.");history.replaceState(null,"",location.pathname);}},[]);
   useEffect(()=>{
     if(!account){setMyPortfolios([]);return;}
