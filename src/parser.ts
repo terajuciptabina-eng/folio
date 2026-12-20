@@ -111,14 +111,6 @@ export function parseCV(text: string): Portfolio {
   const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s|]+/i)?.[0] || "";
   const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?/i)?.[0] || "";
 
-  const normalizeSpacedCaps = (value: string) => value
-    .split(/\s{2,}/)
-    .map(segment => {
-      const token = segment.trim();
-      return /^[A-Z](?:\s+[A-Z])+$/.test(token) ? token.replace(/\s+/g, "") : token;
-    })
-    .join(" ")
-    .replace(/\b(BINTI|BIN)([A-Z]{3,})\b/gi, "$1 $2");
   // parseCV deliberately does not guess a name from the whole document.
   // Reference contacts and referees can contain perfectly valid human names.
   const rawName = "Your Name";
