@@ -155,12 +155,12 @@ export default {
         const heroHeadline = parsedHeadline && !/^(professional portfolio|professional profile)$/i.test(parsedHeadline)
           ? parsedHeadline
           : String(experience[0]?.role || "").trim();
-        const metaDescription = String(data.summary || parsedHeadline || experience[0]?.role || "Professional digital portfolio")
-          .replace(/\s+/g, " ").trim().slice(0, 240);
+        const metaDescription = String(parsedHeadline || experience[0]?.role || "Explore this professional's experience, expertise and selected work.")
+          .replace(/\s+/g, " ").trim().slice(0, 155);
         const fallbackOgImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.svg`;
         let socialImage = fallbackOgImage;
         if (data.socialImage && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(data.socialImage)) {
-          socialImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg`;
+          socialImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg?v=3`;
         } else if (data.photoUrl) {
           if (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(data.photoUrl)) {
             socialImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg`;
