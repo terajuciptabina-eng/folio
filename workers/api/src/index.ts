@@ -8,6 +8,10 @@ export interface Env {
   TOYYIBPAY_BASE_URL?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  FACEBOOK_APP_ID?: string;
+  FACEBOOK_APP_SECRET?: string;
 }
 const allowedOrigin = "https://folio.hellogomogie.com";
 const corsHeaders = (origin: string | null) => ({
@@ -77,6 +81,98 @@ async function createAuthToken(env: Env, accountId: string, purpose: "verify_ema
     .bind(crypto.randomUUID(),accountId,purpose,await sha256(token),"+"+ttlHours+" hours").run();
   return token;
 }
+
+const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+const randomBase64url = (size=32) => base64url(crypto.getRandomValues(new Uint8Array(size)));
+async function hmacHex(secret:string,value:string){
+  const key=await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return toHex(await crypto.subtle.sign("HMAC",key,encoder.encode(value)));
+}
+function oauthRedirect(env:Env,provider:"google"|"facebook"){return env.PUBLIC_BASE_URL+"/api/auth/oauth/"+provider+"/callback";}
+function oauthCookie(state:string){return "folio_oauth_state="+encodeURIComponent(state)+"; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/oauth; Max-Age=600";}
+async function oauthStart(req:Request,env:Env,provider:"google"|"facebook"){
+  const clientId=provider==="google"?env.GOOGLE_CLIENT_ID:env.FACEBOOK_APP_ID;
+  if(!clientId)return new Response("Sign-in provider is not configured.",{status:503});
+  const state=randomBase64url(),nonce=randomBase64url(),verifier=randomBase64url(48);
+  const challenge=base64url(new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(verifier))));
+  await env.DB.prepare("INSERT INTO oauth_states (state_hash,provider,nonce,code_verifier,expires_at) VALUES (?,?,?,?,datetime('now','+10 minutes'))")
+    .bind(await sha256(state),provider,nonce,verifier).run();
+  const redirect=oauthRedirect(env,provider);
+  const target=provider==="google"
+    ? "https://accounts.google.com/o/oauth2/v2/auth?"+new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",scope:"openid email profile",state,nonce,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_account"})
+    : "https://www.facebook.com/v21.0/dialog/oauth?"+new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",scope:"email,public_profile",state});
+  return new Response(null,{status:302,headers:{Location:target,"Set-Cookie":oauthCookie(state),"Cache-Control":"no-store"}});
+}
+async function oauthCallback(req:Request,env:Env,provider:"google"|"facebook"){
+  const url=new URL(req.url),state=url.searchParams.get("state")||"",code=url.searchParams.get("code")||"";
+  const cookie=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("folio_oauth_state="));
+  const cookieState=cookie?decodeURIComponent(cookie.slice("folio_oauth_state=".length)):"";
+  const clear="folio_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/oauth; Max-Age=0";
+  const fail=(reason="Sign-in could not be completed.")=>new Response(null,{status:302,headers:{Location:env.PUBLIC_BASE_URL+"/?oauth=failed&reason="+encodeURIComponent(reason),"Set-Cookie":clear,"Cache-Control":"no-store"}});
+  if(!state||!code||!cookieState||state!==cookieState)return fail();
+  const row=await env.DB.prepare("SELECT state_hash,nonce,code_verifier FROM oauth_states WHERE state_hash=? AND provider=? AND expires_at>CURRENT_TIMESTAMP")
+    .bind(await sha256(state),provider).first<{state_hash:string;nonce:string;code_verifier:string}>();
+  if(!row)return fail();
+  await env.DB.prepare("DELETE FROM oauth_states WHERE state_hash=?").bind(row.state_hash).run();
+  let email="",name="",subject="";
+  try{
+    if(provider==="google"){
+      if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET)return fail("Google sign-in is not configured.");
+      const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:oauthRedirect(env,provider),grant_type:"authorization_code",code_verifier:row.code_verifier})});
+      if(!tokenResponse.ok)return fail();
+      const tokens=await tokenResponse.json() as {id_token?:string};
+      if(!tokens.id_token)return fail();
+      const verifyResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(tokens.id_token));
+      if(!verifyResponse.ok)return fail();
+      const claims=await verifyResponse.json() as {aud?:string;iss?:string;exp?:string;nonce?:string;sub?:string;email?:string;email_verified?:string;name?:string};
+      if(claims.aud!==env.GOOGLE_CLIENT_ID||!["accounts.google.com","https://accounts.google.com"].includes(claims.iss||"")||Number(claims.exp||0)<=Date.now()/1000||claims.nonce!==row.nonce||claims.email_verified!=="true"||!claims.sub||!claims.email)return fail();
+      subject=claims.sub;email=claims.email.toLowerCase();name=claims.name||email.split("@")[0];
+    }else{
+      if(!env.FACEBOOK_APP_ID||!env.FACEBOOK_APP_SECRET)return fail("Facebook sign-in is not configured.");
+      const tokenResponse=await fetch("https://graph.facebook.com/v21.0/oauth/access_token?"+new URLSearchParams({client_id:env.FACEBOOK_APP_ID,client_secret:env.FACEBOOK_APP_SECRET,redirect_uri:oauthRedirect(env,provider),code}));
+      if(!tokenResponse.ok)return fail();
+      const tokenData=await tokenResponse.json() as {access_token?:string};
+      if(!tokenData.access_token)return fail();
+      const debugResponse=await fetch("https://graph.facebook.com/debug_token?"+new URLSearchParams({input_token:tokenData.access_token,access_token:env.FACEBOOK_APP_ID+"|"+env.FACEBOOK_APP_SECRET}));
+      if(!debugResponse.ok)return fail();
+      const debug=await debugResponse.json() as {data?:{app_id?:string;is_valid?:boolean;user_id?:string}};
+      if(debug.data?.app_id!==env.FACEBOOK_APP_ID||debug.data?.is_valid!==true)return fail();
+      const proof=await hmacHex(env.FACEBOOK_APP_SECRET,tokenData.access_token);
+      const profileResponse=await fetch("https://graph.facebook.com/me?"+new URLSearchParams({fields:"id,name,email",access_token:tokenData.access_token,appsecret_proof:proof}));
+      if(!profileResponse.ok)return fail();
+      const profile=await profileResponse.json() as {id?:string;name?:string;email?:string};
+      if(!profile.id||profile.id!==debug.data.user_id||!profile.email)return fail("Facebook did not provide a verified email address. Use Google or email sign-in.");
+      subject=profile.id;email=profile.email.toLowerCase();name=profile.name||email.split("@")[0];
+    }
+    let identity=await env.DB.prepare("SELECT account_id FROM oauth_identities WHERE provider=? AND provider_subject=?").bind(provider,subject).first<{account_id:string}>();
+    let accountId=identity?.account_id||"";
+    if(!accountId){
+      const existing=await env.DB.prepare("SELECT id FROM accounts WHERE email=? COLLATE NOCASE").bind(email).first<{id:string}>();
+      accountId=existing?.id||crypto.randomUUID();
+      if(existing){
+        await env.DB.prepare("UPDATE accounts SET email_verified_at=COALESCE(email_verified_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(accountId).run();
+      }else{
+        const salt=randomToken(16),randomPassword=randomToken(48),hash=await passwordHash(randomPassword,salt);
+        await env.DB.prepare("INSERT INTO accounts (id,full_name,email,phone,password_hash,password_salt,email_verified_at) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)")
+          .bind(accountId,name.slice(0,100)||"Folio member",email,"",hash,salt).run();
+      }
+      try{await env.DB.prepare("INSERT INTO oauth_identities (id,account_id,provider,provider_subject,email) VALUES (?,?,?,?,?)")
+        .bind(crypto.randomUUID(),accountId,provider,subject,email).run();}
+      catch{
+        const raced=await env.DB.prepare("SELECT account_id FROM oauth_identities WHERE provider=? AND provider_subject=?").bind(provider,subject).first<{account_id:string}>();
+        if(!raced)throw new Error("Unable to link sign-in identity.");
+        accountId=raced.account_id;
+      }
+    }
+    const token=randomToken();
+    await env.DB.prepare("INSERT INTO sessions (id,account_id,token_hash,expires_at) VALUES (?,?,?,datetime('now','+30 days'))")
+      .bind(crypto.randomUUID(),accountId,await sha256(token)).run();
+    const headers=new Headers({Location:env.PUBLIC_BASE_URL+"/?oauth=success","Set-Cookie":"folio_session="+encodeURIComponent(token)+"; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000","Cache-Control":"no-store"});
+    headers.append("Set-Cookie",clear);
+    return new Response(null,{status:302,headers});
+  }catch{return fail();}
+}
+
 function md5Hex(input: string) {
   const bytes = [...encoder.encode(input)], bitLength = bytes.length * 8;
   bytes.push(0x80);
@@ -117,6 +213,11 @@ export default {
     const url = new URL(req.url), path = url.pathname;
     if (path === "/api/health" && req.method === "GET") return json({ ok: true, service: "folio-api" }, 200, origin);
 
+    const oauthMatch=path.match(/^\\/api\\/auth\\/oauth\\/(google|facebook)(?:\\/callback)?$/);
+    if(oauthMatch&&req.method==="GET"){
+      const provider=oauthMatch[1] as "google"|"facebook";
+      return path.endsWith("/callback")?oauthCallback(req,env,provider):oauthStart(req,env,provider);
+    }
     if (path === "/api/auth/register" && req.method === "POST") {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       let body: { fullName?: string; email?: string; phone?: string; password?: string };
