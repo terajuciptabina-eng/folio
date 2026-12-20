@@ -9,6 +9,16 @@ describe("parseCV multi-format regression", () => {
     expect(() => parseCV("Professional Summary\nA senior professional with a long and detailed career background.")).toThrow(/nama pemilik CV/i);
   });
 
+  it("repairs a split Nur name and formats an uppercase role as a professional title", () => {
+    const cv = [
+      "Professional Profile", "Experienced quantity surveying professional with a strong construction background.",
+      "QUANTITY SURVEYOR"
+    ].join("\\n");
+    const result = parseCV(cv, "NUR A TIKAH BT RAKMAN");
+    expect(result.name).toBe("Nur Atikah BT Rakman");
+    expect(result.headline).toBe("Quantity Surveyor");
+  });
+
   it("recognizes Malay headings and sections in a non-standard order", () => {
     const cv = [
       "NUR SYUHADA",
