@@ -119,21 +119,7 @@
 .oauth-divider::before,.oauth-divider::after{content:"";height:1px;flex:1;background:#e4e8df}
 
 
-/* Clear Free vs Premium comparison */
-.access-intro{font-size:13px;line-height:1.65;color:#65716a;margin:0 0 18px}
-.access-comparison{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 16px}
-.access-plan{min-width:0;border:1px solid #dfe5da;border-radius:12px;padding:16px 14px;background:#fff;display:flex;flex-direction:column}
-.free-plan{background:#f5f7f1}
-.premium-plan{border-color:#c8d7bb;background:#f8faf5}
-.access-plan-label{font:600 9px 'DM Mono',monospace;letter-spacing:1.2px;color:#71836b}
-.access-plan h3{font-size:18px;letter-spacing:-.4px;color:#1c2e3e;margin:8px 0}
-.access-plan-price{font-size:25px;font-weight:700;letter-spacing:-.8px;color:#1c2e3e;margin:0 0 10px}
-.access-plan-price span{font-size:10px;font-weight:500;letter-spacing:0;color:#748077}
-.access-plan ul{padding-left:16px;margin:0 0 12px;color:#4c5b50;font-size:11px;line-height:1.65}
-.access-plan li{padding:2px 0}
-.access-plan li::marker{color:#7f9b61}
-.access-plan-note{margin-top:auto;padding-top:10px;border-top:1px solid #e3e8df;color:#63715f;font-size:10px;line-height:1.5}
-@media(max-width:650px){.access-comparison{grid-template-columns:1fr}.access-plan{padding:15px}.access-plan ul{font-size:12px}}
+.access-table-wrap{width:100%;overflow-x:auto;margin:18px 0 16px}.access-table{width:100%;border-collapse:collapse;table-layout:fixed;color:#243329;font-size:12px}.access-table th,.access-table td{padding:12px 10px;border-bottom:1px solid #dfe5da;text-align:center;vertical-align:middle}.access-table th:first-child,.access-table td:first-child{text-align:left;width:48%}.access-table th{font-size:12px;color:#52664f}.access-table td:not(:first-child){font-size:16px;font-weight:600}.access-table tbody tr:last-child td{font-weight:700;font-size:15px}.access-table tbody tr:last-child td:first-child{font-size:12px}.access-table th:nth-child(2){background:#f5f7f1}.access-table th:nth-child(3){background:#edf3e8}@media(max-width:650px){.access-table{font-size:10px}.access-table th,.access-table td{padding:10px 6px}.access-table th:first-child,.access-table td:first-child{width:46%}.access-table td:not(:first-child){font-size:14px}}
 
 
 /* Make the newly published public Digital CV link unmistakable */
@@ -141,3 +127,6 @@
 .view-digital-cv{display:inline-flex;align-items:center;gap:9px;padding:11px 15px;border-radius:8px;background:#203648;color:#fff!important;text-decoration:none!important;font:600 12px 'DM Sans',sans-serif;transition:background .15s}
 .view-digital-cv:hover{background:#34536a}
 .published-link small{font-size:10px;color:#65716a}
+
+/* Temporary portfolio ownership notice */
+.temporary-portfolio-notice{margin:0 0 22px;padding:18px 20px;border:1px solid #dce5d4;border-left:4px solid #91ad68;border-radius:10px;background:#f5f8f1;color:#25372a;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}.temporary-portfolio-notice p{margin:5px 0 0;font-size:13px;line-height:1.55}.temporary-portfolio-notice a{display:inline-flex;padding:11px 15px;border-radius:7px;background:#203648;color:#fff;font-size:12px;font-weight:700;white-space:nowrap}@media(max-width:650px){.temporary-portfolio-notice{padding:15px;display:block}.temporary-portfolio-notice a{margin-top:12px;white-space:normal}}
