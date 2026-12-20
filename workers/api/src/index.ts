@@ -124,7 +124,7 @@ export default {
         const fallbackOgImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.svg`;
         let socialImage = fallbackOgImage;
         if (data.photoUrl) {
-          if (/^data:image\\/(jpeg|jpg|png|webp);base64,/i.test(data.photoUrl)) {
+          if (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(data.photoUrl)) {
             socialImage = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg`;
           } else {
             try {
