@@ -154,7 +154,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   }
   const softwareSkills = (sections.education || [])
     .filter(x => /^software:/i.test(x))
-    .map(x => clean(x.replace(/^software:\\s*/i, "")))
+    .map(x => clean(x.replace(/^software:\s*/i, "")))
     .flatMap(line => line.split(/[·,;|]/).map(clean));
   const skillCandidates = [...skillLines.flatMap(line => line.split(/[,;|•]/).map(clean)), ...softwareSkills];
   const skills = [...new Set(skillCandidates.filter(line => line.length >= 2 && line.length <= 90 && !isLikelyHeading(line)))].slice(0, 30);
