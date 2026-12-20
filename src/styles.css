@@ -134,3 +134,10 @@
 .access-plan li::marker{color:#7f9b61}
 .access-plan-note{margin-top:auto;padding-top:10px;border-top:1px solid #e3e8df;color:#63715f;font-size:10px;line-height:1.5}
 @media(max-width:650px){.access-comparison{grid-template-columns:1fr}.access-plan{padding:15px}.access-plan ul{font-size:12px}}
+
+
+/* Make the newly published public Digital CV link unmistakable */
+.published-link{display:grid;justify-items:start;gap:7px;margin-top:9px}
+.view-digital-cv{display:inline-flex;align-items:center;gap:9px;padding:11px 15px;border-radius:8px;background:#203648;color:#fff!important;text-decoration:none!important;font:600 12px 'DM Sans',sans-serif;transition:background .15s}
+.view-digital-cv:hover{background:#34536a}
+.published-link small{font-size:10px;color:#65716a}
