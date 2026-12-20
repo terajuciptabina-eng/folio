@@ -297,8 +297,8 @@ export default function App() {
     if(!published){setMessage("Publish your Digital CV first, then save the published version as PDF.");return;}
     const slug=portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
     if(!slug){setMessage("Your Digital CV link is not ready yet. Publish it first.");return;}
-    setMessage("Opening your published Digital CV for A4 PDF export…");
-    window.open("/"+encodeURIComponent(slug)+"?print=1","_blank","noopener,noreferrer");
+    setMessage("Opening the A4 PDF print options…");
+    window.print();
   }
   if(publicRoute) return <main className="public-shell">
     <nav className="public-nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><span>PROFESSIONAL PORTFOLIO</span></nav>
