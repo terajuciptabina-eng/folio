@@ -387,8 +387,8 @@ export default {
         if(mode!=="sandbox"&&mode!=="live")return json({error:"Choose Sandbox or Live."},400,origin);
         const selected=resolveToyyibPayConfig(env,mode);
         if(!selected.secretKey||!selected.categoryCode)return json({error:"The selected environment is missing its Cloudflare Worker secret or category code."},409,origin);
-        const pending=await env.DB.prepare("SELECT COUNT(*) AS total FROM payments WHERE status='pending'").first<{total:number}>();
-        if((pending?.total||0)>0)return json({error:"Cannot change payment environment while there are pending transactions. Wait for them to complete or fail, then try again."},409,origin);
+        // Each payment stores gateway_mode at creation. Verification uses that stored mode,
+        // so switching the active mode must not be blocked by unrelated pending orders.
         const previous=await toyyibPayConfig(env);
         await env.DB.prepare("INSERT INTO admin_settings (setting_key,setting_value,updated_by,updated_at) VALUES ('toyyibpay_mode',?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(mode,actor.email).run();
         await audit("payment.mode.changed","payment_gateway",{from:previous.mode,to:mode});
