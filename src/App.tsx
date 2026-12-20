@@ -107,6 +107,7 @@ export default function App() {
   const [authPassword,setAuthPassword]=useState("");
   const [authBusy,setAuthBusy]=useState(false);
   const [showPremium,setShowPremium]=useState(false);
+  const [subscriptionIntent,setSubscriptionIntent]=useState<"edit"|"pdf"|"update"|null>(null);
   const [billingBusy,setBillingBusy]=useState(false);
   const [myPortfolios,setMyPortfolios]=useState<Array<{slug:string;name:string;updatedAt:string;content:Portfolio}>>([]);
   const [portfoliosLoading,setPortfoliosLoading]=useState(false);
@@ -144,7 +145,7 @@ export default function App() {
   }
   async function publish() {
     if(!portfolio)return;
-    if(published){if(!account){setAuthMode("login");return;}if(!premium){setShowPremium(true);return;}}
+    if(published&&!premium){setSubscriptionIntent("update");setShowPremium(true);return;}
     const slug=name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
     const final={...portfolio,sourceText:"",name,headline,summary,photoUrl,template,slug};
     const claimToken=localStorage.getItem("folio_claim_"+slug)||undefined;
@@ -178,6 +179,8 @@ export default function App() {
         setAuthMode(null);setMessage(data.message||"If a verified account exists, reset instructions have been sent.");
       }else{
         setAccount(data.account);setPremium(Boolean(data.premium));setAuthMode(null);setAuthPassword("");setMessage("You are signed in.");
+        if(subscriptionIntent&&!data.premium)setShowPremium(true);
+        else if(subscriptionIntent&&data.premium){const intent=subscriptionIntent;setSubscriptionIntent(null);if(intent==="edit")setEditing(true);else if(intent==="pdf")window.setTimeout(()=>window.print(),80);else if(intent==="update")void publish();}
       }
     } catch(err){setMessage(err instanceof Error?err.message:"Unable to complete this request.");}
     finally{setAuthBusy(false);}
@@ -220,8 +223,7 @@ export default function App() {
   }
   function download() {
     if(!portfolio)return;
-    if(!account){setAuthMode("login");return;}
-    if(!premium){setShowPremium(true);return;}
+    if(!premium){setSubscriptionIntent("pdf");setShowPremium(true);return;}
     setMessage("Choose Save as PDF in your browser's print dialog.");
     window.setTimeout(()=>window.print(),80);
   }
@@ -246,7 +248,7 @@ export default function App() {
       {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a href={"/"+item.slug} target="_blank" rel="noreferrer">View live</a><button type="button" onClick={()=>openSavedPortfolio(item)}>Open portfolio</button></div></article>)}</div>}
     </section>}
     {portfolio&&<section className="workspace">
-      <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!account){setAuthMode("login");return;}if(!premium){setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":premium?"Edit details":"Unlock editing"}</button></div>
+      <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!premium){setSubscriptionIntent("edit");setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":"Edit details"}</button></div>
       {editing&&<div className="editor">
         <div className="editor-section-title">PROFILE</div>
         <label>Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your full name"/></label>
@@ -317,11 +319,13 @@ export default function App() {
     </section></div>}
     {showPremium&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowPremium(false)}><section className="account-modal premium-modal" role="dialog" aria-modal="true" aria-labelledby="premium-title" onClick={e=>e.stopPropagation()}>
       <button className="modal-close" type="button" onClick={()=>setShowPremium(false)} aria-label="Close">×</button>
-      <div className="eyebrow">FOLIO SUBSCRIPTION</div><h2 id="premium-title">Unlock editing<br/>and PDF export.</h2>
+      <div className="eyebrow">CHOOSE YOUR FOLIO ACCESS</div><h2 id="premium-title">Keep it free.<br/>Or unlock more.</h2>
+      <p className="modal-note">Your published digital portfolio and shareable link are free to keep live. Choose a subscription only when you want to edit or save a PDF.</p>
       <div className="premium-price">RM9.90 <span>/ 30 days</span></div>
       <ul><li>Edit every section of your portfolio</li><li>Save your portfolio as an A4 PDF</li><li>Update your published portfolio</li><li>Your published portfolio stays public and free to view, even after the subscription expires</li></ul>
-      <button className="primary modal-submit" disabled={billingBusy||!account} onClick={()=>void startPremium()}>{billingBusy?"Preparing checkout…":"Continue to ToyyibPay"}</button>
-      <p className="modal-note">Manual renewal. Your subscription lasts 30 days after payment is verified.</p>
+      <button className="primary modal-submit" disabled={billingBusy} onClick={()=>{if(!account){setShowPremium(false);setAuthMode("login");}else void startPremium();}}>{billingBusy?"Preparing checkout…":account?"Subscribe — RM9.90":"Sign in to subscribe"}</button>
+      <button type="button" className="modal-switch" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);setMessage("You can continue using Folio for free. Your published portfolio remains live.");}}>Maintain Free</button>
+      <p className="modal-note">Subscription: RM9.90 for 30 days. Manual renewal. Access starts after payment is verified.</p>
     </section></div>}
   </main>;
 }
