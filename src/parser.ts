@@ -172,7 +172,7 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   const education = educationGroups.slice(0, 8);
   const courses = [...new Set((sections.courses || []).map(stripBullet).filter(x => x.length > 3))].slice(0, 20);
   const projects = (sections.projects || []).map(stripBullet).filter(x => x.length > 5).slice(0, 12).map(name => ({ name, description: "" }));
-  const credentials = [...(sections.certifications || []), ...(sections.education || []).filter(x => /^(credentials recorded|credentials):/i.test(x))].map(stripBullet).filter(x => x.length > 4);
+  const credentials = [...(sections.certifications || []), ...(sections.education || []).filter(x => /^(credentials recorded in original CV:|credentials:)/i.test(x))].map(stripBullet).filter(x => x.length > 4);
   const languageSkills = (sections.languages || []).map(stripBullet).filter(x => x.length > 1);
   const enrichedSkills = [...new Set([...skills, ...credentials.map(x => "Certification: " + x.replace(/^credentials recorded in original CV:\s*/i, "")), ...languageSkills.map(x => "Language: " + x)])].slice(0, 35);
 
