@@ -292,7 +292,7 @@ export default function App() {
       <div className="eyebrow">ACCOUNT SECURITY</div><h2 id="reset-title">Choose a new password</h2><p>Your reset link is valid for one hour. Use at least 9 characters.</p>
       <form onSubmit={submitReset}>
         <label>New password<input required type="password" minLength={9} autoComplete="new-password" value={resetPassword} onChange={e=>setResetPassword(e.target.value)}/></label>
-        <label>Confirm new password<input required type="password" minLength={12} autoComplete="new-password" value={resetConfirm} onChange={e=>setResetConfirm(e.target.value)}/></label>
+        <label>Confirm new password<input required type="password" minLength={9} autoComplete="new-password" value={resetConfirm} onChange={e=>setResetConfirm(e.target.value)}/></label>
         <button className="primary modal-submit" disabled={resetBusy}>{resetBusy?"Updating…":"Update password"}</button>
       </form>
     </section></div>}
@@ -303,7 +303,7 @@ export default function App() {
       <form onSubmit={submitAuth}>
         {authMode==="register"&&<><label>Full name<input required autoComplete="name" value={authName} onChange={e=>setAuthName(e.target.value)}/></label><label>Phone number<input required autoComplete="tel" value={authPhone} onChange={e=>setAuthPhone(e.target.value)} placeholder="0123456789"/></label></>}
         <label>Email address<input required type="email" autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/></label>
-        {authMode!=="forgot"&&<label>Password<input required type="password" minLength={12} autoComplete={authMode==="register"?"new-password":"current-password"} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder={authMode==="register"?"At least 9 characters":""}/></label>}
+        {authMode!=="forgot"&&<label>Password<input required type="password" minLength={9} autoComplete={authMode==="register"?"new-password":"current-password"} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder={authMode==="register"?"At least 9 characters":""}/></label>}
         <button className="primary modal-submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="register"?"Create account":authMode==="forgot"?"Send reset link":"Sign in"}</button>
       </form>
       {authMode==="login"&&<button className="modal-switch" type="button" onClick={()=>setAuthMode("forgot")}>Forgot password?</button>}
