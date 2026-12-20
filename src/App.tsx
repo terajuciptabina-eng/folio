@@ -146,7 +146,6 @@ export default function App() {
   }
   async function publish() {
     if(!portfolio)return;
-    if(!account){sessionStorage.setItem("folio_pending_publish",JSON.stringify({portfolio,name,headline,summary,photoUrl,template}));setPendingPublish(true);setAuthMode("login");setMessage("Your preview is ready. Sign in or create a free account to save it to My Portfolios and publish your link.");return;}
     if(published&&!premium){setSubscriptionIntent("update");setShowPremium(true);return;}
     const slug=name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
     const final={...portfolio,sourceText:"",name,headline,summary,photoUrl,template,slug};
