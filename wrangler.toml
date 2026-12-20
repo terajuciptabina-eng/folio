@@ -5,7 +5,7 @@ compatibility_date = "2026-12-20"
 [[d1_databases]]
 binding = "DB"
 database_name = "folio-db"
-database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+database_id = "d14c8fe6-d5a1-44e7-aba6-1820f5ab215e"
 
 [[r2_buckets]]
 binding = "FILES"
