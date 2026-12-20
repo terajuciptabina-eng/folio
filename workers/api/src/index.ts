@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database;
   FILES: R2Bucket;
+  ASSETS: Fetcher;
   PUBLIC_BASE_URL: string;
 }
 const cors = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Methods":"GET,POST,OPTIONS", "Access-Control-Allow-Headers":"Content-Type,Authorization" };
@@ -21,11 +22,12 @@ export default {
     return json({id,slug,url:env.PUBLIC_BASE_URL+"/"+slug,published:true},201);
    } catch { return json({error:"That portfolio address is already in use."},409); }
   }
-  const match=path.match(/^\/api\/portfolio\/([a-z0-9-]+)$/);
+  const match=path.match(/^\\/api\\/portfolio\\/([a-z0-9-]+)$/);
   if(match&&req.method==="GET"){
    const row=await env.DB.prepare("SELECT slug,name,content,updated_at FROM portfolios WHERE slug=? AND published=1").bind(match[1]).first();
    return row?json(row):json({error:"Portfolio not found."},404);
   }
-  return json({error:"Not found"},404);
+  if(path.startsWith("/api/")) return json({error:"Not found"},404);
+  return env.ASSETS.fetch(req);
  }
 };
