@@ -872,15 +872,15 @@ export default {
             const data = JSON.parse(row.content) as {name?:string;headline?:string;photoUrl?:string;socialImage?:string;experience?:{role?:string}[]};
             const escapeAttr = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]!));
             const name = String(data.name || row.name).trim();
-            const parsedHeadline = String(data.headline || "").replace(/^[•●▪◦‣*\\s]+/, "").replace(/[&,:;–—-]+\\s*$/, "").trim();
+            const parsedHeadline = String(data.headline || "").replace(/^[•●▪◦‣*\s]+/, "").replace(/[&,:;–—-]+\s*$/, "").trim();
             const firstRole = Array.isArray(data.experience) ? String(data.experience[0]?.role || "").trim() : "";
             const headline = parsedHeadline && !/^(professional portfolio|professional profile)$/i.test(parsedHeadline) ? parsedHeadline : firstRole;
-            const description = (headline || "Explore this professional's experience, expertise and selected work.").replace(/\\s+/g, " ").trim().slice(0,155);
+            const description = (headline || "Explore this professional's experience, expertise and selected work.").replace(/\s+/g, " ").trim().slice(0,155);
             let imageUrl = `${env.PUBLIC_BASE_URL}/og/${row.slug}.svg`;
-            if (data.socialImage && /^data:image\\/(jpeg|jpg|png|webp);base64,/i.test(data.socialImage)) {
+            if (data.socialImage && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(data.socialImage)) {
               imageUrl = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg?v=3`;
             } else if (data.photoUrl) {
-              if (/^data:image\\/(jpeg|jpg|png|webp);base64,/i.test(data.photoUrl)) imageUrl = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg`;
+              if (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(data.photoUrl)) imageUrl = `${env.PUBLIC_BASE_URL}/og/${row.slug}.jpg`;
               else {
                 try { const candidate = new URL(data.photoUrl, env.PUBLIC_BASE_URL); if (candidate.protocol === "https:" || candidate.protocol === "http:") imageUrl = candidate.href; } catch { /* use generated portfolio image */ }
               }
@@ -893,19 +893,19 @@ export default {
               let html = await assetResponse.text();
               const title = `${name} — Folio`;
               const replacements: [RegExp,string][] = [
-                [/<title>[^<]*<\\/title>/i, `<title>${escapeAttr(title)}</title>`],
-                [/<meta name="description" content="[^"]*"\\s*\\/>/i, `<meta name="description" content="${escapeAttr(description)}" />`],
-                [/<link rel="canonical" href="[^"]*"\\s*\\/>/i, `<link rel="canonical" href="${escapeAttr(env.PUBLIC_BASE_URL+"/"+row.slug)}" />`],
-                [/<meta property="og:type" content="[^"]*"\\s*\\/>/i, `<meta property="og:type" content="profile" />`],
-                [/<meta property="og:url" content="[^"]*"\\s*\\/>/i, `<meta property="og:url" content="${escapeAttr(env.PUBLIC_BASE_URL+"/"+row.slug)}" />`],
-                [/<meta property="og:title" content="[^"]*"\\s*\\/>/i, `<meta property="og:title" content="${escapeAttr(title)}" />`],
-                [/<meta property="og:description" content="[^"]*"\\s*\\/>/i, `<meta property="og:description" content="${escapeAttr(description)}" />`],
-                [/<meta property="og:image" content="[^"]*"\\s*\\/>/i, `<meta property="og:image" content="${escapeAttr(imageUrl)}" />`],
-                [/<meta property="og:image:secure_url" content="[^"]*"\\s*\\/>/i, `<meta property="og:image:secure_url" content="${escapeAttr(imageUrl)}" />`],
-                [/<meta property="og:image:alt" content="[^"]*"\\s*\\/>/i, `<meta property="og:image:alt" content="${escapeAttr(title+" portfolio")}" />`],
-                [/<meta name="twitter:title" content="[^"]*"\\s*\\/>/i, `<meta name="twitter:title" content="${escapeAttr(title)}" />`],
-                [/<meta name="twitter:description" content="[^"]*"\\s*\\/>/i, `<meta name="twitter:description" content="${escapeAttr(description)}" />`],
-                [/<meta name="twitter:image" content="[^"]*"\\s*\\/>/i, `<meta name="twitter:image" content="${escapeAttr(imageUrl)}" />`]
+                [/<title>[^<]*<\/title>/i, `<title>${escapeAttr(title)}</title>`],
+                [/<meta name="description" content="[^"]*"\s*\/>/i, `<meta name="description" content="${escapeAttr(description)}" />`],
+                [/<link rel="canonical" href="[^"]*"\s*\/>/i, `<link rel="canonical" href="${escapeAttr(env.PUBLIC_BASE_URL+"/"+row.slug)}" />`],
+                [/<meta property="og:type" content="[^"]*"\s*\/>/i, `<meta property="og:type" content="profile" />`],
+                [/<meta property="og:url" content="[^"]*"\s*\/>/i, `<meta property="og:url" content="${escapeAttr(env.PUBLIC_BASE_URL+"/"+row.slug)}" />`],
+                [/<meta property="og:title" content="[^"]*"\s*\/>/i, `<meta property="og:title" content="${escapeAttr(title)}" />`],
+                [/<meta property="og:description" content="[^"]*"\s*\/>/i, `<meta property="og:description" content="${escapeAttr(description)}" />`],
+                [/<meta property="og:image" content="[^"]*"\s*\/>/i, `<meta property="og:image" content="${escapeAttr(imageUrl)}" />`],
+                [/<meta property="og:image:secure_url" content="[^"]*"\s*\/>/i, `<meta property="og:image:secure_url" content="${escapeAttr(imageUrl)}" />`],
+                [/<meta property="og:image:alt" content="[^"]*"\s*\/>/i, `<meta property="og:image:alt" content="${escapeAttr(title+" portfolio")}" />`],
+                [/<meta name="twitter:title" content="[^"]*"\s*\/>/i, `<meta name="twitter:title" content="${escapeAttr(title)}" />`],
+                [/<meta name="twitter:description" content="[^"]*"\s*\/>/i, `<meta name="twitter:description" content="${escapeAttr(description)}" />`],
+                [/<meta name="twitter:image" content="[^"]*"\s*\/>/i, `<meta name="twitter:image" content="${escapeAttr(imageUrl)}" />`]
               ];
               for (const [pattern,value] of replacements) html = html.replace(pattern,value);
               return new Response(req.method === "HEAD" ? null : html, {status:200,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60, s-maxage=300","Vary":"Accept-Encoding","X-Content-Type-Options":"nosniff"}});
