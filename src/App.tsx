@@ -112,12 +112,13 @@ export default function App() {
   const [pendingPublish,setPendingPublish]=useState(false);
   const [billingBusy,setBillingBusy]=useState(false);
   const [billingError,setBillingError]=useState("");
+  const [billingPhone,setBillingPhone]=useState("");
   const [myPortfolios,setMyPortfolios]=useState<Array<{slug:string;name:string;updatedAt:string;content:Portfolio}>>([]);
   const [portfoliosLoading,setPortfoliosLoading]=useState(false);
   const [portfoliosError,setPortfoliosError]=useState("");
 
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
-  useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setPremium(Boolean(data.premium));if(data.account){try{const raw=sessionStorage.getItem("folio_pending_publish");if(raw){const draft=JSON.parse(raw) as {portfolio:Portfolio;name:string;headline:string;summary:string;photoUrl:string;template:Portfolio["template"]};setPortfolio(draft.portfolio);setName(draft.name);setHeadline(draft.headline);setSummary(draft.summary);setPhotoUrl(draft.photoUrl);setTemplate(draft.template);setPendingPublish(true);setMessage("Signed in. Restoring your portfolio preview…");}}catch{sessionStorage.removeItem("folio_pending_publish");}}}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
+  useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then((data:any)=>{setAccount(data.account||null);setBillingPhone(data.account?.phone||"");setPremium(Boolean(data.premium));if(data.account){try{const raw=sessionStorage.getItem("folio_pending_publish");if(raw){const draft=JSON.parse(raw) as {portfolio:Portfolio;name:string;headline:string;summary:string;photoUrl:string;template:Portfolio["template"]};setPortfolio(draft.portfolio);setName(draft.name);setHeadline(draft.headline);setSummary(draft.summary);setPhotoUrl(draft.photoUrl);setTemplate(draft.template);setPendingPublish(true);setMessage("Signed in. Restoring your portfolio preview…");}}catch{sessionStorage.removeItem("folio_pending_publish");}}}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
   useEffect(()=>{const params=new URLSearchParams(location.search);const claimSlug=params.get("claim");if(claimSlug&&/^[a-z0-9-]{1,48}$/.test(claimSlug)){localStorage.setItem("folio_pending_claim",claimSlug);setAuthMode("login");}if(params.get("verified")==="1")setMessage("Email verified. You can now sign in.");if(params.get("oauth")==="success"){setMessage("You are signed in.");history.replaceState(null,"",location.pathname);}else if(params.get("oauth")==="failed"){setMessage(params.get("reason")||"Sign-in could not be completed.");history.replaceState(null,"",location.pathname);}},[]);
   useEffect(()=>{
     if(!account){setMyPortfolios([]);return;}
@@ -232,7 +233,7 @@ export default function App() {
     setBillingBusy(true);
     setBillingError("");
     try {
-      const response=await fetch("/api/billing/create",{method:"POST",credentials:"same-origin",headers:{"Accept":"application/json"}});
+      const response=await fetch("/api/billing/create",{method:"POST",credentials:"same-origin",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({phone:billingPhone})});
       const raw=await response.text();
       let data:any={};
       try{data=raw?JSON.parse(raw):{};}catch{throw new Error("The payment service returned an unreadable response. Please try again.");}
@@ -348,6 +349,7 @@ export default function App() {
       <div className="eyebrow">FREE OR PREMIUM — YOU CHOOSE</div><h2 id="premium-title">Your portfolio.<br/>Your choice.</h2>
       <p className="access-intro">Publish your Digital CV once and use its personal link for free. Subscribe only if you need to make changes or download a PDF.</p>
       <div className="access-table-wrap"><table className="access-table"><thead><tr><th>Function</th><th>Free Account</th><th>Premium</th></tr></thead><tbody><tr><td>Publish Digital CV</td><td>✓</td><td>✓</td></tr><tr><td>Personal portfolio link</td><td>✓</td><td>✓</td></tr><tr><td>Share and public viewing</td><td>✓</td><td>✓</td></tr><tr><td>Keep portfolio online</td><td>✓</td><td>✓</td></tr><tr><td>Edit Digital CV content</td><td>—</td><td>✓</td></tr><tr><td>Update published Digital CV</td><td>—</td><td>✓</td></tr><tr><td>Save / Download A4 PDF</td><td>—</td><td>✓</td></tr><tr><td>Price</td><td>RM0</td><td>RM9.90 / 30 days</td></tr></tbody></table></div>
+      {account&&!account.phone&&<label className="billing-phone-label">Phone number for ToyyibPay<input type="tel" inputMode="tel" autoComplete="tel" placeholder="e.g. 0123456789 or +60123456789" value={billingPhone} onChange={e=>setBillingPhone(e.target.value)} required/></label>}
       <button type="button" className="primary modal-submit" disabled={billingBusy} onClick={()=>{setBillingError("");if(!account){setShowPremium(false);setAuthMode("login");}else void startPremium();}}>{billingBusy?"Preparing checkout…":account?"Get Premium — RM9.90":"Sign in to get Premium"}</button>
       {billingError&&<p className="billing-error" role="alert">{billingError}</p>}
       <button type="button" className="modal-switch" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);setMessage("Free account selected. Your published portfolio stays live and can be shared without a subscription.");}}>Continue with Free — no subscription</button>
