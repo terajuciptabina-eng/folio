@@ -61,42 +61,48 @@ const dateRange = /(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|M
 const isDateLine = (s: string) => dateRange.test(s) && s.length < 90;
 const isLikelyHeading = (s: string) => Boolean(headingKind(s));
 const isBullet = (s: string) => /^[•●▪◦‣*-]\s*/.test(s);
-const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|assistant|officer|specialist|coordinator|administrator|engineer|developer|designer|consultant|teacher|lecturer|analyst|cashier|operator|caddie|intern|technician|nurse|chef|sales|marketing|accountant|surveyor|leader|associate|representative)\b/i.test(s);
+const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|assistant|officer|specialist|coordinator|administrator|engineer|developer|designer|consultant|teacher|lecturer|analyst|cashier|operator|caddie|intern|technician|nurse|chef|sales|marketing|accountant|surveyor|leader|associate|representative|team member|staff)\b/i.test(s);
 
 function parseExperience(lines: string[]): Portfolio["experience"] {
   const records: Portfolio["experience"] = [];
-  for (let i = 0; i < lines.length && records.length < 20; i++) {
-    const match = dateRange.exec(lines[i]);
-    if (!match) continue;
-    const date = match[0].trim();
-    const employerOnDateLine = clean(lines[i].slice(0, match.index).replace(/[|,;–—-]+$/g, ""));
-    let role = "", company = employerOnDateLine;
-    // In column-based PDFs the employer and date commonly share one line,
-    // with the job title immediately above. Never infer a title from older
-    // responsibility lines several rows earlier.
+  const isExperienceMarker = (line: string) => dateRange.test(line) || /^current position$/i.test(clean(line));
+  for (let i = 0; i < lines.length && records.length < 30; i++) {
+    const line = clean(lines[i]);
+    const match = dateRange.exec(line);
+    const currentPosition = /^current position$/i.test(line);
+    if (!match && !currentPosition) continue;
+    const dates = match ? match[0].trim() : "Current position";
+    const companyOnDateLine = match ? clean(line.slice(0, match.index).replace(/[|,;–—-]+$/g, "")) : "";
     const previous = i > 0 ? clean(lines[i - 1]) : "";
-    if (previous && !dateRange.test(previous) && !isLikelyHeading(previous) &&
-        !isBullet(previous) && !isContact(previous) && previous.length <= 110 &&
-        (looksLikeRole(previous) || /\b(quantity surveyor|personnel|mystep|intern|graduate)\b/i.test(previous))) {
-      role = previous;
-    }
+    const previousTwo = i > 1 ? clean(lines[i - 2]) : "";
+    const next = i + 1 < lines.length ? clean(lines[i + 1]) : "";
+    let role = "";
+    let company = companyOnDateLine;
+
+    if (previous && looksLikeRole(previous) && !isBullet(previous) && !isContact(previous)) role = previous;
+    else if (previous && !isExperienceMarker(previous) && !isLikelyHeading(previous) && !isBullet(previous) && !isContact(previous)) company ||= previous;
+
+    if (!role && previousTwo && looksLikeRole(previousTwo) && !isBullet(previousTwo)) role = previousTwo;
+    if (!company && next && !looksLikeRole(next) && !isBullet(next) && !isContact(next) && !isLikelyHeading(next)) company = next;
+    if (!role && next && looksLikeRole(next) && !isBullet(next)) role = next;
+
     const details: string[] = [];
     let nextDate = i + 1;
-    while (nextDate < lines.length && !dateRange.test(lines[nextDate]) && !isLikelyHeading(lines[nextDate])) nextDate++;
-    let detailEnd = nextDate;
-    if (nextDate < lines.length && nextDate - (i + 1) >= 2) {
-      const possibleRole = lines[nextDate - 2], possibleEmployer = lines[nextDate - 1];
-      if (!isBullet(possibleRole) && !isBullet(possibleEmployer) &&
-          possibleRole.length < 100 && possibleEmployer.length < 130 &&
-          (looksLikeRole(possibleRole) || possibleEmployer.includes("|"))) detailEnd -= 2;
-    }
-    for (let j = i + 1; j < detailEnd; j++) {
-      const rawItem = lines[j], item = stripBullet(rawItem);
-      if (item.length <= 12 || isContact(item)) continue;
+    while (nextDate < lines.length && !isExperienceMarker(lines[nextDate]) && !isLikelyHeading(lines[nextDate])) nextDate++;
+    for (let j = i + 1; j < nextDate; j++) {
+      const rawItem = clean(lines[j]);
+      const item = stripBullet(rawItem);
+      if (!item || item.length <= 8 || isContact(item)) continue;
+      if (item === role || item === company || /^current position$/i.test(item)) continue;
       if (isBullet(rawItem) || !details.length) details.push(item);
       else details[details.length - 1] += " " + item;
     }
-    if (role || company) records.push({ role: role || company, company: company || "", dates: date, description: details.join(" • ").slice(0, 1200) });
+    if (role || company) records.push({
+      role: role || company,
+      company: company || "",
+      dates,
+      description: details.join(" • ").slice(0, 1600)
+    });
   }
   return records;
 }
