@@ -14,6 +14,7 @@ bucket_name = "folio-uploads"
 
 [vars]
 PUBLIC_BASE_URL = "https://folio.hellogomogie.com"
+TOYYIBPAY_BASE_URL = "https://dev.toyyibpay.com"
 
 [assets]
 directory = "./dist"
