@@ -469,49 +469,55 @@ export default {
       let body: { slug?: string; name?: string; content?: unknown; claimToken?: string };
       try { body = await req.json() as typeof body; } catch { return json({ error: "Invalid JSON request." }, 400, origin); }
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
-      let slug = slugify(typeof body.slug === "string" ? body.slug : name);
-      if (!name || !slug || !body.content || typeof body.content !== "object" || Array.isArray(body.content)) {
+      const baseSlug = slugify(typeof body.slug === "string" ? body.slug : name);
+      if (!name || !baseSlug || !body.content || typeof body.content !== "object" || Array.isArray(body.content)) {
         return json({ error: "A valid portfolio name and content are required." }, 400, origin);
       }
       const contentText = JSON.stringify(body.content);
       if (new TextEncoder().encode(contentText).length > 1_000_000) return json({ error: "Portfolio content exceeds the 1 MB limit." }, 413, origin);
       try {
         const account = await currentAccount(req, env);
-        let existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?").bind(slug)
-          .first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
-        // Never invent a random suffix for a professional portfolio URL.
-        // If the canonical name-based slug is already occupied, preserve the
-        // existing record and ask for an explicit, user-chosen address instead.
-        if (existing && !account) {
-          return json({ error: "This portfolio address is already in use. Choose a different portfolio name to create a clean public link." }, 409, origin);
-        }
-        if (existing) {
-          if (!account) return json({ error: "Sign in and subscribe to update a published portfolio." }, 401, origin);
-          const activeSubscription = await env.DB.prepare("SELECT expires_at FROM subscriptions WHERE account_id=? AND status='active' AND expires_at>CURRENT_TIMESTAMP")
-            .bind(account.id).first<{expires_at:string}>();
-          if (!activeSubscription) return json({ error: "An active Folio subscription is required to update a published portfolio." }, 403, origin);
-          if (existing.account_id && existing.account_id !== account.id) {
-            return json({ error: "This portfolio belongs to another account." }, 403, origin);
-          }
-          if (!existing.account_id) {
-            if (!existing.claim_token_hash || !body.claimToken || await sha256(body.claimToken) !== existing.claim_token_hash) {
-              return json({ error: "This portfolio needs its original private claim token to be edited." }, 403, origin);
+        let suffix = 0;
+        for (let attempt = 0; attempt < 10000; attempt++) {
+          const suffixText = suffix === 0 ? "" : "-" + suffix;
+          const slug = baseSlug.slice(0, 48 - suffixText.length) + suffixText;
+          const existing = await env.DB.prepare("SELECT id,account_id,claim_token_hash FROM portfolios WHERE slug=?")
+            .bind(slug).first<{id:string;account_id:string|null;claim_token_hash:string|null}>();
+
+          if (existing) {
+            const ownsRecord = Boolean(account && existing.account_id === account.id);
+            const validClaim = Boolean(account && !existing.account_id && existing.claim_token_hash && body.claimToken &&
+              await sha256(body.claimToken) === existing.claim_token_hash);
+            if (ownsRecord || validClaim) {
+              const activeSubscription = await env.DB.prepare("SELECT expires_at FROM subscriptions WHERE account_id=? AND status='active' AND expires_at>CURRENT_TIMESTAMP")
+                .bind(account!.id).first<{expires_at:string}>();
+              if (!activeSubscription) return json({ error: "An active Folio subscription is required to update a published portfolio." }, 403, origin);
+              if (validClaim) {
+                await env.DB.prepare("UPDATE portfolios SET account_id=? WHERE id=? AND account_id IS NULL")
+                  .bind(account!.id, existing.id).run();
+              }
+              await env.DB.prepare("UPDATE portfolios SET name=?,content=?,published=1,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+                .bind(name, contentText, existing.id).run();
+              return json({ id: existing.id, slug, url: env.PUBLIC_BASE_URL + "/" + slug, published: true, claimed: Boolean(account) }, 200, origin);
             }
-            if (account) await env.DB.prepare("UPDATE portfolios SET account_id=? WHERE id=? AND account_id IS NULL")
-              .bind(account.id, existing.id).run();
+            suffix++;
+            continue;
           }
-          await env.DB.prepare("UPDATE portfolios SET name=?,content=?,published=1,updated_at=CURRENT_TIMESTAMP WHERE id=?")
-            .bind(name, contentText, existing.id).run();
-          return json({ id: existing.id, slug, url: env.PUBLIC_BASE_URL + "/" + slug, published: true, claimed: Boolean(account) }, 200, origin);
+
+          const id = crypto.randomUUID(), claimToken = randomToken();
+          try {
+            await env.DB.prepare("INSERT INTO portfolios (id,slug,name,content,published,account_id,claim_token_hash,created_at,updated_at) VALUES (?,?,?,?,1,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+              .bind(id, slug, name, contentText, account?.id || null, await sha256(claimToken)).run();
+            return json({ id, slug, url: env.PUBLIC_BASE_URL + "/" + slug, published: true, claimToken }, 201, origin);
+          } catch (insertError) {
+            const message = insertError instanceof Error ? insertError.message : "";
+            if (/unique|constraint/i.test(message)) { suffix++; continue; }
+            throw insertError;
+          }
         }
-        const id = crypto.randomUUID(), claimToken = randomToken();
-        await env.DB.prepare("INSERT INTO portfolios (id,slug,name,content,published,account_id,claim_token_hash,created_at,updated_at) VALUES (?,?,?,?,1,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
-          .bind(id, slug, name, contentText, account?.id || null, await sha256(claimToken)).run();
-        return json({ id, slug, url: env.PUBLIC_BASE_URL + "/" + slug, published: true, claimToken }, 201, origin);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        if (/unique|constraint/i.test(message)) return json({ error: "That portfolio address is already in use." }, 409, origin);
-        return json({ error: "Unable to save this portfolio right now." }, 500, origin);
+        return json({ error: "Unable to generate an available portfolio address. Please try again." }, 503, origin);
+      } catch {
+        return json({ error: "Unable to publish this portfolio right now." }, 500, origin);
       }
     }
     if (path.startsWith("/avatar/") && path.endsWith(".svg") && req.method === "GET") {
