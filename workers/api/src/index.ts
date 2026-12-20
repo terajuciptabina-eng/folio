@@ -239,20 +239,49 @@ function md5Hex(input: string) {
   }
   return [a0,b0,c0,d0].map(n=>[0,8,16,24].map(s=>((n>>>s)&255).toString(16).padStart(2,"0")).join("")).join("");
 }
-async function verifyToyyibPayPayment(env: Env, gateway: Awaited<ReturnType<typeof toyyibPayConfig>>, billCode: string, orderId: string) {
-  const verifyForm = new URLSearchParams({ userSecretKey: gateway.secretKey, billCode, billpaymentStatus: "1" });
+function transactionMatchesFolioPayment(transaction: {
+  billpaymentStatus?: string; status?: string; status_id?: string;
+  billpaymentAmount?: string | number; amount?: string | number;
+  transactionCharge?: string | number; chargeOn?: string;
+  billExternalReferenceNo?: string; order_id?: string; orderId?: string; externalReferenceNo?: string;
+}, orderId: string, expectedAmountSen: number) {
+  const status = String(transaction.billpaymentStatus ?? transaction.status ?? transaction.status_id ?? "");
+  if (!(status === "1" || ["success", "successful"].includes(status.toLowerCase()))) return false;
+  const rawAmount = Number(transaction.billpaymentAmount ?? transaction.amount ?? NaN);
+  if (!Number.isFinite(rawAmount)) return false;
+  // ToyyibPay normally returns RM (e.g. 9.90); tolerate integer sen values
+  // as well, matching the established ILMU365 integration.
+  const grossAmountSen = Number.isInteger(rawAmount) && rawAmount >= 100
+    ? rawAmount
+    : Math.round(rawAmount * 100);
+  let amountMatches = grossAmountSen === expectedAmountSen;
+  const fee = Number(transaction.transactionCharge ?? NaN);
+  const chargeOn = String(transaction.chargeOn ?? "").trim().toLowerCase();
+  if (!amountMatches && Number.isFinite(fee) && fee >= 0 && chargeOn === "amount") {
+    amountMatches = grossAmountSen - Math.round(fee * 100) === expectedAmountSen;
+  }
+  if (!amountMatches) return false;
+  const externalReference = String(transaction.billExternalReferenceNo ?? transaction.order_id ?? transaction.orderId ?? transaction.externalReferenceNo ?? "");
+  return !externalReference || externalReference === orderId;
+}
+async function verifyToyyibPayPayment(env: Env, gateway: Awaited<ReturnType<typeof toyyibPayConfig>>, billCode: string, orderId: string, expectedAmountSen = 990) {
+  // Match ILMU365: request the complete transaction list and validate status,
+  // amount, optional FPX fee, and external reference locally. A provider-side
+  // status filter can hide useful Sandbox diagnostics on some bill records.
+  const verifyForm = new URLSearchParams({ userSecretKey: gateway.secretKey, billCode });
   const response = await fetch(gateway.baseUrl + "/index.php/api/getBillTransactions", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: verifyForm
   });
   if (!response.ok) throw new Error("ToyyibPay verification is temporarily unavailable.");
   const raw = await response.text();
-  let transactions: Array<{ billpaymentStatus?: string; billpaymentAmount?: string; billExternalReferenceNo?: string }> = [];
+  let transactions: Array<{
+    billpaymentStatus?: string; status?: string; status_id?: string;
+    billpaymentAmount?: string | number; amount?: string | number;
+    transactionCharge?: string | number; chargeOn?: string;
+    billExternalReferenceNo?: string; order_id?: string; orderId?: string; externalReferenceNo?: string;
+  }> = [];
   try { transactions = JSON.parse(raw); } catch { throw new Error("ToyyibPay returned an unreadable transaction response."); }
-  return Array.isArray(transactions) && transactions.some(t =>
-    t.billpaymentStatus === "1" &&
-    Math.round(Number(t.billpaymentAmount) * 100) === 990 &&
-    t.billExternalReferenceNo === orderId
-  );
+  return Array.isArray(transactions) && transactions.some(t => transactionMatchesFolioPayment(t, orderId, expectedAmountSen));
 }
 function paymentGatewayCandidates(env: Env, storedMode?: string) {
   if (storedMode === "sandbox" || storedMode === "live") return [resolveToyyibPayConfig(env, storedMode)];
@@ -558,7 +587,7 @@ export default {
           billPriceSetting: "1",
           billPayorInfo: "1",
           billAmount: "990",
-          billReturnUrl: env.PUBLIC_BASE_URL + "/api/billing/return",
+          billReturnUrl: env.PUBLIC_BASE_URL + "/api/billing/return?order_id=" + encodeURIComponent(orderId),
           billCallbackUrl: env.PUBLIC_BASE_URL + "/api/billing/callback",
           billExternalReferenceNo: orderId,
           billTo: account.full_name,
