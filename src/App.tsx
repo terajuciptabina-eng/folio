@@ -178,7 +178,6 @@ export default function App() {
         setAuthMode(null);setMessage(data.message||"If a verified account exists, reset instructions have been sent.");
       }else{
         setAccount(data.account);setPremium(Boolean(data.premium));setAuthMode(null);setAuthPassword("");setMessage("You are signed in.");
-        if(!data.premium)setShowPremium(true);
       }
     } catch(err){setMessage(err instanceof Error?err.message:"Unable to complete this request.");}
     finally{setAuthBusy(false);}
@@ -234,7 +233,7 @@ export default function App() {
   </main>;
   return <main className="shell">
     <nav className="nav"><a className="brand" href="#"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><div className="nav-account"><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>document.getElementById("my-portfolios")?.scrollIntoView({behavior:"smooth"})}>My portfolios</button><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>void signOut()}>Sign out</button></>:<button className="nav-link" onClick={()=>setAuthMode("login")}>Sign in</button>}</div></nav>
-    <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically.</p>
+    <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically. Publish and share your portfolio for free. Subscribe only when you want to edit it or save a PDF.</p>
       <label className="upload-card" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void handleFile(e.dataTransfer.files[0]);}}>
         <input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>void handleFile(e.target.files?.[0])}/>
         <span className="upload-icon">{busy?<LoaderCircle className="spin"/>:<UploadCloud/>}</span>
@@ -318,9 +317,9 @@ export default function App() {
     </section></div>}
     {showPremium&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowPremium(false)}><section className="account-modal premium-modal" role="dialog" aria-modal="true" aria-labelledby="premium-title" onClick={e=>e.stopPropagation()}>
       <button className="modal-close" type="button" onClick={()=>setShowPremium(false)} aria-label="Close">×</button>
-      <div className="eyebrow">FOLIO PREMIUM</div><h2 id="premium-title">Your portfolio.<br/>Your control.</h2>
+      <div className="eyebrow">FOLIO SUBSCRIPTION</div><h2 id="premium-title">Unlock editing<br/>and PDF export.</h2>
       <div className="premium-price">RM9.90 <span>/ 30 days</span></div>
-      <ul><li>Edit every section of your portfolio</li><li>Save your portfolio as an A4 PDF</li><li>Update your published portfolio</li><li>Public portfolio remains accessible after expiry</li></ul>
+      <ul><li>Edit every section of your portfolio</li><li>Save your portfolio as an A4 PDF</li><li>Update your published portfolio</li><li>Your published portfolio stays public and free to view, even after the subscription expires</li></ul>
       <button className="primary modal-submit" disabled={billingBusy||!account} onClick={()=>void startPremium()}>{billingBusy?"Preparing checkout…":"Continue to ToyyibPay"}</button>
       <p className="modal-note">Manual renewal. Your Premium access lasts 30 days after payment is verified.</p>
     </section></div>}
