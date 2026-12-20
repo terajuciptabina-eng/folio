@@ -10,6 +10,45 @@ const templates: {id: Portfolio["template"];name:string;desc:string}[] = [
   {id:"professional",name:"Professional",desc:"Clean and versatile for every career"}
 ];
 
+async function buildSocialPreview(name:string,headline:string,summary:string,photoUrl:string):Promise<string> {
+  const canvas=document.createElement("canvas"); canvas.width=1200; canvas.height=630;
+  const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("Unable to prepare the social preview image.");
+  const gradient=ctx.createLinearGradient(0,0,1200,630); gradient.addColorStop(0,"#101713"); gradient.addColorStop(1,"#1d3529");
+  ctx.fillStyle=gradient; ctx.fillRect(0,0,1200,630);
+  ctx.fillStyle="#c6f36b"; ctx.globalAlpha=.12; ctx.beginPath(); ctx.arc(80,30,360,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
+  ctx.fillStyle="#c6f36b"; ctx.font="600 25px Arial"; ctx.fillText("FOLIO",76,86);
+  ctx.fillStyle="#aab7ad"; ctx.font="16px Arial"; ctx.fillText("BY GOMOGIE  /  PROFESSIONAL PORTFOLIO",176,86);
+  ctx.strokeStyle="rgba(255,255,255,.2)"; ctx.beginPath(); ctx.moveTo(76,112); ctx.lineTo(1124,112); ctx.stroke();
+  const photoX=790,photoY=145,photoW=334,photoH=405;
+  if(photoUrl){
+    const img=new Image(); img.src=photoUrl;
+    await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(new Error("The profile photo could not be prepared for the share preview."));});
+    ctx.save(); ctx.beginPath(); ctx.roundRect(photoX,photoY,photoW,photoH,18); ctx.clip();
+    const scale=Math.max(photoW/img.width,photoH/img.height),w=img.width*scale,h=img.height*scale;
+    ctx.drawImage(img,photoX+(photoW-w)/2,photoY+(photoH-h)/2,w,h); ctx.restore();
+    ctx.strokeStyle="rgba(198,243,107,.7)"; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(photoX,photoY,photoW,photoH,18); ctx.stroke();
+  } else {
+    ctx.fillStyle="#263d30"; ctx.beginPath(); ctx.roundRect(photoX,photoY,photoW,photoH,18); ctx.fill();
+    ctx.fillStyle="#c6f36b"; ctx.font="700 100px Arial"; ctx.textAlign="center"; ctx.fillText(name.split(/\\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase(),photoX+photoW/2,photoY+230); ctx.textAlign="left";
+  }
+  ctx.fillStyle="#c6f36b"; ctx.font="600 17px Arial"; ctx.fillText("A PROFESSIONAL PROFILE",76,190);
+  ctx.fillStyle="#f4f5ef"; ctx.font="700 54px Arial";
+  const words=name.trim().split(/\\s+/); let line="",y=270;
+  for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>650&&line){ctx.fillText(line,76,y);line=word;y+=65;}else line=test;}
+  if(line)ctx.fillText(line,76,y);
+  ctx.fillStyle="#c6f36b"; ctx.font="600 25px Arial";
+  const role=(headline||"Professional Portfolio").trim(); let roleLine="",ry=y+58;
+  for(const word of role.split(/\\s+/)){const test=roleLine?roleLine+" "+word:word;if(ctx.measureText(test).width>650&&roleLine){ctx.fillText(roleLine,76,ry);roleLine=word;ry+=34;}else roleLine=test;}
+  if(roleLine)ctx.fillText(roleLine,76,ry);
+  ctx.fillStyle="#c4cec5"; ctx.font="20px Arial";
+  const wordsSummary=(summary||"Explore experience, expertise and selected work.").trim().split(/\\s+/).slice(0,27); let sline="",sy=ry+54;
+  for(const word of wordsSummary){const test=sline?sline+" "+word:word;if(ctx.measureText(test).width>650&&sline){ctx.fillText(sline,76,sy);sline=word;sy+=31;}else sline=test;}
+  if(sline)ctx.fillText(sline,76,sy);
+  ctx.fillStyle="#aab7ad"; ctx.font="16px Arial"; ctx.fillText("folio.hellogomogie.com",76,566);
+  ctx.fillStyle="#c6f36b"; ctx.fillRect(76,590,1048,3);
+  return canvas.toDataURL("image/jpeg",.84);
+}
+
 export default function App() {
   const [portfolio,setPortfolio]=useState<Portfolio|null>(null);
   const [busy,setBusy]=useState(false);
@@ -45,13 +84,16 @@ export default function App() {
     if(!portfolio)return;
     const slug=name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48);
     const final={...portfolio,sourceText:"",name,headline,summary,photoUrl,template,slug};
-    setBusy(true);setMessage("Publishing your portfolio…");
+    setBusy(true);setMessage("Preparing your share preview…");
     try {
-      const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:final})});
+      const socialImage=await buildSocialPreview(name,headline,summary,photoUrl);
+      const publishContent={...final,socialImage};
+      setMessage("Publishing your portfolio…");
+      const response=await fetch("/api/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug:final.slug||final.name,name:final.name,content:publishContent})});
       const result=await response.json().catch(()=>({error:"The publishing service returned an unreadable response."})) as {error?:string;slug?:string;url?:string};
       if(!response.ok) throw new Error(result.error||`Publishing failed (HTTP ${response.status}).`);
       const publishedSlug=result.slug||final.slug;
-      const publishedPortfolio={...final,slug:publishedSlug};
+      const publishedPortfolio={...publishContent,slug:publishedSlug};
       setPortfolio(publishedPortfolio);setPublished(true);setEditing(false);
       setMessage("Your portfolio is live.");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to publish this portfolio.");}
