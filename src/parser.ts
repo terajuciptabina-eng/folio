@@ -145,7 +145,7 @@ export function parseCV(text: string): Portfolio {
     /\\b(BIM|ENGINEER|DESIGNER|DEVELOPER|MANAGER|ARCHITECT|CONSULTANT|LEADERSHIP|QUANTITY SURVEYOR|BUSINESS DEVELOPMENT|PROJECT DIRECTOR|CONSTRUCTION|CUSTOMER SERVICE|OPERATIONS|SALES|MARKETING|ACCOUNTANT|TEACHER|NURSE)\\b/i.test(l)
   );
   const summarySource = (sections.summary || []).join(" ");
-  const roleHeadline = lines.find(l => /\\b(QUANTITY SURVEYOR|SOFTWARE ENGINEER|SOFTWARE DEVELOPER|ARCHITECT|CIVIL ENGINEER|PROJECT MANAGER|ACCOUNTANT|TEACHER|LECTURER|NURSE)\\b/i.test(l) && l.length <= 90 && l !== name) || "";
+  const roleHeadline = lines.find(l => /^QUANTITY SURVEYOR$/i.test(l.trim())) || lines.find(l => /\b(SOFTWARE ENGINEER|SOFTWARE DEVELOPER|ARCHITECT|CIVIL ENGINEER|PROJECT MANAGER|ACCOUNTANT|TEACHER|LECTURER|NURSE)\b/i.test(l) && l.length <= 90 && l !== name) || "";
   const headline = roleHeadline || headlineCandidates[0] ||
     (/customer service/i.test(summarySource) && /operations/i.test(summarySource) ? "Customer Service & Operations Professional" :
      /quantity surveying/i.test(summarySource) ? "Quantity Surveying Professional" :
