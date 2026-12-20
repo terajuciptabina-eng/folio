@@ -323,17 +323,14 @@ export default function App() {
       if(!win.html2pdf)throw new Error("The PDF export engine did not initialise.");
       await document.fonts.ready;
       await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-      const previewWidth=Math.max(280,Math.round(target.getBoundingClientRect().width));
-      const previewHeight=Math.max(target.scrollHeight,target.offsetHeight);
-      const viewportWidth=Math.max(320,window.innerWidth);
+      // A4 portrait has a fixed content width; do not export at iPhone viewport width.
+      const exportWidth=794;
       exportHost=document.createElement("div");
-      exportHost.style.cssText=`position:fixed;left:-12000px;top:0;width:${previewWidth}px;z-index:-1;background:transparent;pointer-events:none;`;
+      exportHost.style.cssText=`position:fixed;left:-12000px;top:0;width:${exportWidth}px;z-index:-1;background:transparent;pointer-events:none;`;
       const clone=target.cloneNode(true) as HTMLElement;
-      // Export the exact responsive layout currently rendered in the workspace.
-      // Do not force desktop width or rebuild the education/work grids.
-      clone.style.width=previewWidth+"px";
-      clone.style.maxWidth=previewWidth+"px";
-      clone.style.minWidth=previewWidth+"px";
+      clone.style.width=exportWidth+"px";
+      clone.style.maxWidth=exportWidth+"px";
+      clone.style.minWidth=exportWidth+"px";
       clone.style.margin="0";
       clone.style.boxShadow="none";
       clone.style.minHeight="0";
@@ -344,8 +341,8 @@ export default function App() {
       // rasterise only that background while retaining the preview's dimensions.
       if(clone.classList.contains("template-creative")){
         const backgroundCanvas=document.createElement("canvas");
-        backgroundCanvas.width=previewWidth;
-        backgroundCanvas.height=Math.max(previewHeight,1);
+        backgroundCanvas.width=exportWidth;
+        backgroundCanvas.height=Math.max(clone.scrollHeight,clone.offsetHeight,1123);
         const context=backgroundCanvas.getContext("2d");
         if(!context)throw new Error("Unable to prepare the Creative template background.");
         context.fillStyle="#211329";
@@ -371,7 +368,7 @@ export default function App() {
       const blob:Blob=await win.html2pdf().set({
         margin:0,filename,
         image:{type:"jpeg",quality:0.98},
-        html2canvas:{scale:2,useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:viewportWidth,windowHeight:window.innerHeight,scrollX:0,scrollY:0,logging:false},
+        html2canvas:{scale:2,useCORS:true,allowTaint:false,foreignObjectRendering:false,backgroundColor:computedBg,windowWidth:exportWidth,windowHeight:Math.max(window.innerHeight,1123),scrollX:0,scrollY:0,logging:false},
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
         pagebreak:{mode:["css","legacy"],avoid:[".live-preview-top",".live-hero",".live-stats > div",".live-section-head",".live-work-card",".live-career-row",".live-edu-grid > div",".live-skill-cloud > span",".live-contact",".live-preview-foot"]}
       }).from(clone).outputPdf("blob");
