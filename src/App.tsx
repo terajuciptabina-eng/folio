@@ -93,7 +93,19 @@ export default function App() {
   const publicRoute=Boolean(publicSlug);
   const [publicLoading,setPublicLoading]=useState(publicRoute);
   const [publicNotFound,setPublicNotFound]=useState(false);
+  const [account,setAccount]=useState<{id:string;fullName:string;email:string;phone:string}|null>(null);
+  const [premium,setPremium]=useState(false);
+  const [accountLoading,setAccountLoading]=useState(true);
+  const [authMode,setAuthMode]=useState<"login"|"register"|null>(null);
+  const [authName,setAuthName]=useState("");
+  const [authEmail,setAuthEmail]=useState("");
+  const [authPhone,setAuthPhone]=useState("");
+  const [authPassword,setAuthPassword]=useState("");
+  const [authBusy,setAuthBusy]=useState(false);
+  const [showPremium,setShowPremium]=useState(false);
+  const [billingBusy,setBillingBusy]=useState(false);
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
+  useEffect(()=>{fetch("/api/auth/me").then(r=>r.json()).then(data=>{setAccount(data.account||null);setPremium(Boolean(data.premium));}).catch(()=>{}).finally(()=>setAccountLoading(false));},[]);
   useEffect(()=>{ if(!publicRoute)return; let active=true; fetch("/api/portfolio/"+encodeURIComponent(publicSlug)).then(async r=>r.ok?await r.json():null).then((row: unknown)=>{if(!active)return;const record=row as {content?: unknown}|null;if(record?.content){const p=record.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPhotoUrl(p.photoUrl||"");setPublished(true);}else setPublicNotFound(true);}).catch(()=>{if(active)setPublicNotFound(true);}).finally(()=>{if(active)setPublicLoading(false);});return()=>{active=false;}; },[]);
 
   async function handleFile(file?:File) {
