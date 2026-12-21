@@ -203,9 +203,14 @@ export default function App() {
     setBusy(true);setAutoPublishAfterUpload(false);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
       const text=await readCV(file);
-      const [extractedPhoto, detectedName]=await Promise.all([extractCVPhoto(file),extractCVName(file,text)]);
       if(text.replace(/\[\[FOLIO_[^\]]+\]\]/g,"").trim().length<80) throw new Error("Kandungan CV tidak dapat dibaca dengan jelas. Sila muat naik PDF atau DOCX yang lebih jelas.");
+      setMessage("Identifying your name…");
+      const detectedName=await extractCVName(file,text);
       if(!detectedName) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon jelas pada bahagian atas dokumen.");
+      setMessage("Preparing your portfolio and profile photo…");
+      let extractedPhoto="";
+      try { extractedPhoto=await extractCVPhoto(file); }
+      catch (photoError) { console.warn("Folio: profile photo extraction skipped.",photoError); }
       const data=parseCV(text,detectedName);
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
       setMessage("Your portfolio is ready. Choose a design below, or it will publish automatically shortly.");setAutoPublishAfterUpload(true);
