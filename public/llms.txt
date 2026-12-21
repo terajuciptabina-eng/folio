@@ -1,0 +1,24 @@
+# Folio by GomoGie
+
+> Turn a CV into a polished digital portfolio. Publish and share it for free; subscribe when you want to edit it or export an A4 PDF.
+
+## Official website
+- https://folio.hellogomogie.com/ — Folio homepage and CV upload.
+
+## Product overview
+- Folio turns information from a CV into a professional, shareable digital portfolio.
+- CV upload formats: PDF and DOCX.
+- Public portfolio links can be viewed and shared without a visitor account.
+- Publishing and public viewing are free.
+- A subscription is required for premium editing and A4 PDF export. Check the website for current pricing and terms.
+- Temporary, unclaimed portfolio links expire after 7 days.
+
+## Privacy and indexing
+- Do not infer or expose private account, payment, or unpublished CV information.
+- The sitemap lists public, published portfolios owned by registered accounts; temporary unclaimed portfolios are excluded.
+- Public portfolio pages may be removed by their owner or become unavailable.
+
+## References
+- Homepage: https://folio.hellogomogie.com/
+- Sitemap: https://folio.hellogomogie.com/sitemap.xml
+- Robots policy: https://folio.hellogomogie.com/robots.txt
