@@ -361,8 +361,19 @@ export async function extractCVPhoto(file: File): Promise<string> {
         if (!imageOps.has(ops.fnArray[i])) continue;
         const arg = ops.argsArray[i]?.[0];
         if (!arg) continue;
+        // Some PDFs contain image-mask references that PDF.js never resolves.
+        // Never let an optional portrait lookup block CV generation indefinitely.
         const image: any = await new Promise(resolve => {
-          try { page.objs.get(arg, (obj: any) => resolve(obj)); } catch { resolve(null); }
+          let settled = false;
+          let timer: number;
+          const finish = (value: any) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            resolve(value);
+          };
+          timer = window.setTimeout(() => finish(null), 900);
+          try { page.objs.get(arg, (obj: any) => finish(obj)); } catch { finish(null); }
         });
         if (!image) continue;
         if (image.bitmap) {
