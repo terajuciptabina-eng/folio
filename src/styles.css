@@ -263,3 +263,45 @@
 .portfolio-card-actions .delete-portfolio-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 13px;border:1px solid #e7c9c5;border-radius:8px;background:#fff;color:#a3443b;font:600 12px 'DM Sans',sans-serif;cursor:pointer}
 .portfolio-card-actions .delete-portfolio-button:disabled{opacity:.55;cursor:wait}
 @media(max-width:650px){.portfolio-card-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}.portfolio-card-actions .delete-portfolio-button{grid-column:1/-1;justify-self:stretch}}
+
+
+/* Consistent viewport positioning for navigation and workspace transitions. */
+html{scroll-padding-block-start:24px}
+.workspace,#my-portfolios{scroll-margin-block-start:clamp(18px,4vh,36px)}
+#publish-result{scroll-margin-block-start:18vh}
+.workspace-status{min-height:20px;margin-top:14px;color:#66736b;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.editor-repeat{scroll-margin-block:30vh}
+.editor-repeat input:first-of-type{scroll-margin-block:30vh}
+
+/* Use a dedicated intermediate layout for tablets instead of stretching desktop UI. */
+@media(min-width:651px) and (max-width:900px){
+  .shell{padding-inline:28px}
+  .hero{max-width:680px;margin:76px auto 82px}
+  .template-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .live-hero{grid-template-columns:minmax(0,1.2fr) minmax(130px,.8fr);gap:20px}
+  .public-shell{padding-inline:24px}
+  .my-portfolios{width:calc(100% - 32px)}
+}
+
+/* Keep long account dialogs inside the visible iOS/Android viewport. */
+.modal-backdrop{
+  height:100vh;
+  height:100dvh;
+  min-height:100vh;
+  min-height:100dvh;
+  padding-top:max(12px,env(safe-area-inset-top));
+  padding-bottom:max(12px,env(safe-area-inset-bottom));
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.account-modal{
+  max-height:calc(100vh - 36px);
+  max-height:calc(100dvh - 36px);
+  min-height:0;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+@media(max-width:650px){
+  .modal-backdrop{padding-left:12px;padding-right:12px}
+  .account-modal{width:100%;max-width:460px}
+}
