@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, Copy, Download, ExternalLink, Globe2, LoaderCircle, Pencil, Share2, Sparkles, UploadCloud, Menu, X, Trash2 } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, ExternalLink, Globe2, LoaderCircle, Pencil, Share2, Sparkles, UploadCloud, Menu, X, Trash2, MoreHorizontal } from "lucide-react";
 import { extractCVName, extractCVPhoto, parseCV, readCV } from "./parser";
 import type { Portfolio } from "./types";
 import { createPortfolioPdf } from "./pdf-export";
@@ -122,6 +122,7 @@ export default function App() {
   const [portfoliosError,setPortfoliosError]=useState("");
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
   const [deletingSlug,setDeletingSlug]=useState<string|null>(null);
+  const [portfolioMenuSlug,setPortfolioMenuSlug]=useState<string|null>(null);
 
   function scrollToElement(id:string,block:ScrollLogicalPosition="start") {
     window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
@@ -385,7 +386,14 @@ export default function App() {
     </section>
     {account&&<section className="my-portfolios" id="my-portfolios">
       <div className="my-portfolios-head"><div><div className="eyebrow">YOUR FOLIO LIBRARY</div><h2>My portfolios</h2><p>Return to a portfolio you've already created.</p></div><span className="portfolio-count">{myPortfolios.length} {myPortfolios.length===1?"PORTFOLIO":"PORTFOLIOS"}</span></div>
-      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}><div><span className="portfolio-card-label">PUBLISHED PORTFOLIO</span><h3>{item.name}</h3><small>Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString()}</small></div><div className="portfolio-card-actions"><a className="portfolio-action portfolio-view-action" href={"/"+item.slug} target="_blank" rel="noreferrer"><ExternalLink size={15} aria-hidden="true"/><span>View live</span></a><button className="portfolio-action portfolio-edit-action" type="button" onClick={()=>openSavedPortfolio(item)}><Pencil size={15} aria-hidden="true"/><span>Edit</span></button><button type="button" className="delete-portfolio-button" aria-label={deletingSlug===item.slug?"Deleting portfolio":"Delete portfolio"} title={deletingSlug===item.slug?"Deleting…":"Delete portfolio"} disabled={deletingSlug!==null} onClick={()=>void deletePortfolio(item)}>{deletingSlug===item.slug?<LoaderCircle className="spin" size={16}/>:<Trash2 size={16}/>}</button></div></article>)}</div>}
+      {portfoliosLoading?<p className="dashboard-state">Loading your portfolios…</p>:portfoliosError?<p className="dashboard-state">{portfoliosError}</p>:myPortfolios.length===0?<div className="dashboard-empty"><b>Your portfolio library is empty.</b><p>Once you publish a portfolio while signed in, it will appear here.</p></div>:<div className="portfolio-list">{myPortfolios.map(item=><article className="portfolio-card" key={item.slug}>
+        <a className={`portfolio-card-preview template-${item.content.template||"executive"}`} href={"/"+item.slug} target="_blank" rel="noreferrer" aria-label={`View ${item.name}'s live portfolio`}>
+          {item.content.photoUrl?<img src={item.content.photoUrl} alt="" loading="lazy"/>:<span className="portfolio-preview-monogram">{item.name.trim().split(/\\s+/).map(part=>part[0]).slice(0,2).join("").toUpperCase()}</span>}
+          <span className="portfolio-preview-brand">folio<span>.</span></span><span className="portfolio-preview-caption">DIGITAL PORTFOLIO</span>
+        </a>
+        <div className="portfolio-card-copy"><div className="portfolio-card-meta"><span className="portfolio-card-label"><i/> PUBLISHED</span><span className="portfolio-card-date">Updated {new Date(item.updatedAt.replace(" ","T")+"Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}</span></div><h3>{item.name}</h3><p>{item.content.headline||"Professional portfolio"}</p><div className="portfolio-card-actions"><a className="portfolio-action portfolio-view-action" href={"/"+item.slug} target="_blank" rel="noreferrer"><ExternalLink size={15} aria-hidden="true"/><span>View live</span></a><button className="portfolio-action portfolio-edit-action" type="button" onClick={()=>openSavedPortfolio(item)}><Pencil size={15} aria-hidden="true"/><span>Edit portfolio</span></button></div></div>
+        <div className="portfolio-card-menu"><button type="button" className="portfolio-menu-trigger" aria-label="More portfolio actions" aria-expanded={portfolioMenuSlug===item.slug} onClick={()=>setPortfolioMenuSlug(current=>current===item.slug?null:item.slug)}><MoreHorizontal size={19}/></button>{portfolioMenuSlug===item.slug&&<div className="portfolio-menu-popover"><button type="button" disabled={deletingSlug!==null} onClick={()=>{setPortfolioMenuSlug(null);void deletePortfolio(item);}}><Trash2 size={15}/><span>Delete portfolio</span></button></div>}</div>
+      </article>)}</div>}
     </section>}
     {portfolio&&<section className="workspace" id="portfolio-workspace">
       <div className="workspace-head"><div><div className="eyebrow"><Check size={14}/> PORTFOLIO GENERATED</div><p>{photoUrl?"Profile photo extracted from your CV.":"No embedded profile photo detected in this CV."}</p><h2>Your new professional identity.</h2><p>{fileName} · Automatically selected: {selected.name}</p></div><button className="text-button" onClick={()=>{if(!premium){setSubscriptionIntent("edit");setShowPremium(true);return;}setEditing(!editing);}}>{editing?"Close editor":"Edit details"}</button></div>
