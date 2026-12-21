@@ -348,20 +348,6 @@ export default {
       return new Response(null, { headers: cors });
     }
     const url = new URL(req.url), path = url.pathname;
-    if (req.method === "GET" && path === "/sitemap.xml") {
-      try {
-        const rows = await env.DB.prepare("SELECT slug,updated_at FROM portfolios WHERE published=1 AND account_id IS NOT NULL ORDER BY updated_at DESC LIMIT 50000").all<{slug:string;updated_at:string}>();
-        const entries = (rows.results || []).map(row => {
-          const stamp = new Date(row.updated_at.endsWith("Z") ? row.updated_at : row.updated_at + "Z");
-          const lastmod = Number.isNaN(stamp.getTime()) ? "" : "<lastmod>" + stamp.toISOString().slice(0,10) + "</lastmod>";
-          return "<url><loc>https://folio.hellogomogie.com/" + encodeURIComponent(row.slug) + "</loc>" + lastmod + "</url>";
-        }).join("");
-        const xml = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://folio.hellogomogie.com/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>' + entries + "</urlset>";
-        return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=1800", "X-Content-Type-Options": "nosniff" } });
-      } catch {
-        return new Response("Unable to generate sitemap.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
-      }
-    }
     if (path === "/api/health" && req.method === "GET") return json({ ok: true, service: "folio-api" }, 200, origin);
     if (path === "/admin" || path === "/admin/") {
       return new Response(adminHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
