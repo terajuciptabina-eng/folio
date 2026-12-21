@@ -105,13 +105,16 @@
 .portfolio-card{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px 22px;border:1px solid #e3e8df;border-radius:12px;background:#fff}
 .portfolio-card h3{font-size:19px;color:#1b2a38;margin:7px 0}
 .portfolio-card small{font-size:11px;color:#89928a}
-.portfolio-card-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-.portfolio-card-actions a{font-size:12px;color:#63765a;text-decoration:none}
-.portfolio-card-actions button{border:0;border-radius:7px;padding:11px 15px;background:#1b2d3d;color:#fff;font:600 12px 'DM Sans',sans-serif;cursor:pointer}
+.portfolio-card-actions{display:flex;align-items:center;justify-content:flex-end;gap:20px;flex:0 0 auto}
+.portfolio-action{min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0;border:0;background:transparent;color:#172638;text-decoration:none;font:500 12px 'DM Sans',sans-serif;white-space:nowrap;cursor:pointer;transition:color .15s,opacity .15s}
+.portfolio-action svg{width:15px;height:15px;stroke-width:1.8}
+.portfolio-view-action{color:#718d66}
+.portfolio-action:hover{color:#536f49}
+.portfolio-action:focus-visible,.delete-portfolio-button:focus-visible{outline:2px solid #718d66;outline-offset:3px;border-radius:5px}
 .dashboard-state,.dashboard-empty{padding:22px;border:1px dashed #d8dfd5;border-radius:10px;color:#738075;font-size:13px}
 .dashboard-empty b{color:#243345}
 .dashboard-empty p{margin:6px 0 0}
-@media(max-width:600px){.my-portfolios{width:calc(100% - 32px);margin-bottom:60px}.my-portfolios-head{align-items:start;flex-direction:column}.portfolio-card{align-items:flex-start;flex-direction:column}.portfolio-card-actions{width:100%;justify-content:space-between}.portfolio-card-actions button{flex:1}}
+@media(max-width:600px){.my-portfolios{width:calc(100% - 32px);margin-bottom:60px}.my-portfolios-head{align-items:start;flex-direction:column}.portfolio-card{align-items:flex-start;flex-direction:column}.portfolio-card-actions{width:100%;justify-content:flex-start;gap:clamp(16px,5vw,24px)}}
 
 
 /* OAuth sign-in options */
@@ -260,9 +263,10 @@
   .plan-status{padding:6px 10px}
 }
 
-.portfolio-card-actions .delete-portfolio-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 13px;border:1px solid #e7c9c5;border-radius:8px;background:#fff;color:#a3443b;font:600 12px 'DM Sans',sans-serif;cursor:pointer}
+.portfolio-card-actions .delete-portfolio-button{width:40px;height:40px;flex:0 0 40px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:8px;background:transparent;color:#a9574e;cursor:pointer;transition:background .15s,color .15s}
+.portfolio-card-actions .delete-portfolio-button:hover{background:#f9ede9;color:#913f37}
 .portfolio-card-actions .delete-portfolio-button:disabled{opacity:.55;cursor:wait}
-@media(max-width:650px){.portfolio-card-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}.portfolio-card-actions .delete-portfolio-button{grid-column:1/-1;justify-self:stretch}}
+@media(max-width:650px){.portfolio-card-actions{display:flex;flex-wrap:wrap}.portfolio-card-actions .portfolio-action{flex:0 0 auto}.portfolio-card-actions .delete-portfolio-button{flex:0 0 40px;justify-self:auto}}
 
 
 /* Consistent viewport positioning for navigation and workspace transitions. */
