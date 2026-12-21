@@ -123,6 +123,25 @@ export default function App() {
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
   const [deletingSlug,setDeletingSlug]=useState<string|null>(null);
 
+  function scrollToElement(id:string,block:ScrollLogicalPosition="start") {
+    window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
+      const target=document.getElementById(id);
+      if(!target)return;
+      const behavior:ScrollBehavior=window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
+      target.scrollIntoView({behavior,block,inline:"nearest"});
+    }));
+  }
+  function focusEditorItem(kind:"experience"|"project",index:number) {
+    window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
+      const items=Array.from(document.querySelectorAll<HTMLElement>(`[data-editor-item="${kind}"]`));
+      const item=items.length?items[Math.min(index,items.length-1)]:null;
+      const target=item?.querySelector<HTMLElement>("input, textarea")||document.querySelector<HTMLElement>(`[data-editor-add="${kind}"]`);
+      if(!target)return;
+      target.focus({preventScroll:true});
+      const behavior:ScrollBehavior=window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
+      (item||target).scrollIntoView({behavior,block:"center",inline:"nearest"});
+    }));
+  }
   const selected=useMemo(()=>templates.find(t=>t.id===template)!,[template]);
   // Single source of truth for editor preview, published Digital CV and PDF export.
   const currentPortfolio=useMemo<Portfolio|null>(()=>portfolio?{...portfolio,name,headline,summary,photoUrl,template}:null,[portfolio,name,headline,summary,photoUrl,template]);
@@ -173,7 +192,7 @@ export default function App() {
   },[account]);
   useEffect(()=>{if(!account||accountLoading)return;const slug=localStorage.getItem("folio_pending_claim");if(!slug)return;const token=localStorage.getItem("folio_claim_"+slug);if(!token){setMessage("Please open the original temporary portfolio link on this device to save it to your account.");return;}let active=true;fetch("/api/portfolio/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug,claimToken:token})}).then(async r=>{const data:any=await r.json();if(!r.ok)throw new Error(data.error||"Unable to save this portfolio.");return data;}).then(()=>{if(!active)return;localStorage.removeItem("folio_claim_"+slug);localStorage.removeItem("folio_pending_claim");setMessage("Your Digital CV has been saved to My Portfolios. Its original link is unchanged.");fetch("/api/portfolios").then(r=>r.json()).then((d:any)=>setMyPortfolios(Array.isArray(d.portfolios)?d.portfolios:[]));history.replaceState(null,"",location.pathname);}).catch(e=>{if(active)setMessage(e instanceof Error?e.message:"Unable to save this portfolio.");});return()=>{active=false;};},[account,accountLoading]);
   function openSavedPortfolio(item:{slug:string;name:string;updatedAt:string;content:Portfolio}){
-    const p=item.content;setPortfolio(p);setTemplate(p.template||"executive");setName(p.name||item.name);setHeadline(p.headline||"");setSummary(p.summary||"");setPhotoUrl(p.photoUrl||"");setPublished(true);setEditing(true);setFileName("Saved portfolio");setMessage("Your saved Digital CV is open for editing.");window.scrollTo({top:0,behavior:"smooth"});
+    const p=item.content;setPortfolio(p);setTemplate(p.template||"executive");setName(p.name||item.name);setHeadline(p.headline||"");setSummary(p.summary||"");setPhotoUrl(p.photoUrl||"");setPublished(true);setEditing(true);setFileName("Saved portfolio");setMessage("Your saved Digital CV is open for editing.");scrollToElement("portfolio-workspace");
   }
 
   useEffect(()=>{ if(!publicRoute)return; let active=true; fetch("/api/portfolio/"+encodeURIComponent(publicSlug)).then(async r=>r.ok?await r.json():null).then((row: unknown)=>{if(!active)return;const record=row as {content?: unknown}|null;if(record?.content){const p=record.content as Portfolio;setPortfolio(p);setTemplate(p.template);setName(p.name);setHeadline(p.headline);setSummary(p.summary);setPhotoUrl(p.photoUrl||"");setPublished(true);}else setPublicNotFound(true);}).catch(()=>{if(active)setPublicNotFound(true);}).finally(()=>{if(active)setPublicLoading(false);});return()=>{active=false;}; },[]);
@@ -189,11 +208,11 @@ export default function App() {
       const data=parseCV(text,detectedName);
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
       setMessage("Your portfolio is ready. Choose a design below, or it will publish automatically shortly.");setAutoPublishAfterUpload(true);
-      window.setTimeout(()=>document.getElementById("portfolio-workspace")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
+      scrollToElement("portfolio-workspace");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to read this CV.");}
     finally {setBusy(false);}
   }
-  async function publish() {
+  async function publish(options:{scrollToResult?:boolean}={}) {
     if(!currentPortfolio)return;
     if(published&&!premium){setSubscriptionIntent("update");setShowPremium(true);return;}
     // Keep the published URL stable when a user edits their display name.
@@ -222,11 +241,12 @@ export default function App() {
         }catch{setPortfoliosError("Your portfolio is live, but the library could not refresh. Reload My Portfolios to try again.");}
       }
       setMessage("Your portfolio is live.");
+      if(options.scrollToResult!==false)scrollToElement("publish-result","center");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to publish this portfolio.");}
     finally {setBusy(false);}
   }
-  useEffect(()=>{if(account&&pendingPublish&&!accountLoading){setPendingPublish(false);void publish();}},[account,pendingPublish,accountLoading]);
-  useEffect(()=>{if(!autoPublishAfterUpload||!portfolio||accountLoading||busy)return;const timer=window.setTimeout(()=>{setAutoPublishAfterUpload(false);void publish();},8000);return()=>window.clearTimeout(timer);},[autoPublishAfterUpload,portfolio,accountLoading,busy,template]);
+  useEffect(()=>{if(account&&pendingPublish&&!accountLoading){setPendingPublish(false);void publish({scrollToResult:true});}},[account,pendingPublish,accountLoading]);
+  useEffect(()=>{if(!autoPublishAfterUpload||!portfolio||accountLoading||busy)return;const timer=window.setTimeout(()=>{setAutoPublishAfterUpload(false);void publish({scrollToResult:false});},8000);return()=>window.clearTimeout(timer);},[autoPublishAfterUpload,portfolio,accountLoading,busy,template]);
 
   async function submitAuth(e:React.FormEvent<HTMLFormElement>) {
     e.preventDefault();setAuthBusy(true);setAuthFeedback("");
@@ -353,7 +373,7 @@ export default function App() {
     {!publicLoading&&portfolio&&<><PortfolioPreview data={portfolio} showShare/><footer className="public-footer"><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer></>}
   </main>;
   return <main className="shell">
-    <nav className="nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><button type="button" className="mobile-nav-toggle" aria-label={mobileNavOpen?"Close navigation":"Open navigation"} aria-expanded={mobileNavOpen} aria-controls="folio-account-navigation" onClick={()=>setMobileNavOpen(v=>!v)}>{mobileNavOpen?<X size={21}/>:<Menu size={21}/>}</button><div id="folio-account-navigation" className={`nav-account${mobileNavOpen?" is-open":""}`}><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>{setMobileNavOpen(false);document.getElementById("my-portfolios")?.scrollIntoView({behavior:"smooth"});}}>My portfolios</button><span className={`plan-status ${premium?"is-premium":"is-free"}`}>{premium?"PREMIUM":"FREE"}{premium&&premiumExpiresAt&&<small>Until {new Date(premiumExpiresAt.replace(" ","T")+"Z").toLocaleDateString()}</small>}</span><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>{setMobileNavOpen(false);void signOut();}}>Sign out</button></>:<button className="nav-link" onClick={()=>{setMobileNavOpen(false);setAuthMode("login");}}>Sign in</button>}</div></nav>
+    <nav className="nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><button type="button" className="mobile-nav-toggle" aria-label={mobileNavOpen?"Close navigation":"Open navigation"} aria-expanded={mobileNavOpen} aria-controls="folio-account-navigation" onClick={()=>setMobileNavOpen(v=>!v)}>{mobileNavOpen?<X size={21}/>:<Menu size={21}/>}</button><div id="folio-account-navigation" className={`nav-account${mobileNavOpen?" is-open":""}`}><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>{setMobileNavOpen(false);scrollToElement("my-portfolios");}}>My portfolios</button><span className={`plan-status ${premium?"is-premium":"is-free"}`}>{premium?"PREMIUM":"FREE"}{premium&&premiumExpiresAt&&<small>Until {new Date(premiumExpiresAt.replace(" ","T")+"Z").toLocaleDateString()}</small>}</span><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>{setMobileNavOpen(false);void signOut();}}>Sign out</button></>:<button className="nav-link" onClick={()=>{setMobileNavOpen(false);setAuthMode("login");}}>Sign in</button>}</div></nav>
     <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically. Publish and share your portfolio for free. Subscribe only when you want to edit it or save a PDF.</p>
       <label className="upload-card" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void handleFile(e.dataTransfer.files[0]);}}>
         <input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>void handleFile(e.target.files?.[0])}/>
@@ -381,32 +401,32 @@ export default function App() {
           <label>LinkedIn<input value={portfolio.linkedin} onChange={e=>setPortfolio({...portfolio,linkedin:e.target.value})}/></label>
         </div>
         <div className="editor-section-title">EXPERIENCE</div>
-        {portfolio.experience.map((item,i)=><div className="editor-repeat" key={i}>
+        {portfolio.experience.map((item,i)=><div className="editor-repeat" data-editor-item="experience" key={i}>
           <label>Job title<input value={item.role} onChange={e=>setPortfolio({...portfolio,experience:portfolio.experience.map((x,j)=>j===i?{...x,role:e.target.value}:x)})}/></label>
           <label>Company<input value={item.company} onChange={e=>setPortfolio({...portfolio,experience:portfolio.experience.map((x,j)=>j===i?{...x,company:e.target.value}:x)})}/></label>
           <label>Dates<input value={item.dates} onChange={e=>setPortfolio({...portfolio,experience:portfolio.experience.map((x,j)=>j===i?{...x,dates:e.target.value}:x)})}/></label>
           <label>Responsibilities / achievements<textarea value={item.description} rows={3} onChange={e=>setPortfolio({...portfolio,experience:portfolio.experience.map((x,j)=>j===i?{...x,description:e.target.value}:x)})}/></label>
-          <button type="button" className="remove-row" onClick={()=>setPortfolio({...portfolio,experience:portfolio.experience.filter((_,j)=>j!==i)})}>Remove experience</button>
+          <button type="button" className="remove-row" onClick={()=>{setPortfolio({...portfolio,experience:portfolio.experience.filter((_,j)=>j!==i)});focusEditorItem("experience",i);}}>Remove experience</button>
         </div>)}
-        <button type="button" className="add-row" onClick={()=>setPortfolio({...portfolio,experience:[...portfolio.experience,{role:"",company:"",dates:"",description:""}]})}>+ Add experience</button>
+        <button type="button" className="add-row" data-editor-add="experience" onClick={()=>{const nextIndex=portfolio.experience.length;setPortfolio({...portfolio,experience:[...portfolio.experience,{role:"",company:"",dates:"",description:""}]});focusEditorItem("experience",nextIndex);}}>+ Add experience</button>
         <div className="editor-section-title">ACHIEVEMENTS</div>
         <label>One achievement per line<textarea rows={3} value={(portfolio.achievements||[]).join("\n")} onChange={e=>setPortfolio({...portfolio,achievements:e.target.value.split("\n").map(x=>x.trim()).filter(Boolean)})}/></label>
         <div className="editor-section-title">EXPERTISE & SKILLS</div>
         <label>Skills (separate each skill with a comma)<textarea rows={3} value={portfolio.skills.join(", ")} onChange={e=>setPortfolio({...portfolio,skills:e.target.value.split(",").map(x=>x.trim()).filter(Boolean)})}/></label>
         <div className="editor-section-title">PROJECTS</div>
-        {portfolio.projects.map((item,i)=><div className="editor-repeat" key={i}>
+        {portfolio.projects.map((item,i)=><div className="editor-repeat" data-editor-item="project" key={i}>
           <label>Project name<input value={item.name} onChange={e=>setPortfolio({...portfolio,projects:portfolio.projects.map((x,j)=>j===i?{...x,name:e.target.value}:x)})}/></label>
           <label>Description<textarea rows={2} value={item.description} onChange={e=>setPortfolio({...portfolio,projects:portfolio.projects.map((x,j)=>j===i?{...x,description:e.target.value}:x)})}/></label>
-          <button type="button" className="remove-row" onClick={()=>setPortfolio({...portfolio,projects:portfolio.projects.filter((_,j)=>j!==i)})}>Remove project</button>
+          <button type="button" className="remove-row" onClick={()=>{setPortfolio({...portfolio,projects:portfolio.projects.filter((_,j)=>j!==i)});focusEditorItem("project",i);}}>Remove project</button>
         </div>)}
-        <button type="button" className="add-row" onClick={()=>setPortfolio({...portfolio,projects:[...portfolio.projects,{name:"",description:""}]})}>+ Add project</button>
+        <button type="button" className="add-row" data-editor-add="project" onClick={()=>{const nextIndex=portfolio.projects.length;setPortfolio({...portfolio,projects:[...portfolio.projects,{name:"",description:""}]});focusEditorItem("project",nextIndex);}}>+ Add project</button>
         <div className="editor-section-title">EDUCATION & CREDENTIALS</div>
         <label>One qualification per line<textarea rows={4} value={portfolio.education.join("\n")} onChange={e=>setPortfolio({...portfolio,education:e.target.value.split("\n").map(x=>x.trim()).filter(Boolean)})}/></label>
         
       </div>}
       <div className="auto-template-note"><Check size={15}/> Recommended design: <strong>{selected.name}</strong>. You can preview and choose another design below.</div>
       <section className="template-picker" aria-labelledby="template-picker-title">
-        <div className="template-picker-head"><div><span className="eyebrow">YOUR DESIGN</span><h3 id="template-picker-title">Choose your portfolio template</h3><p>Your CV content stays the same. Only the visual design changes. Folio will publish automatically after a short preview window.</p></div><span className="template-current">Selected: {selected.name}</span></div>
+        <div className="template-picker-head"><div><span className="eyebrow">YOUR DESIGN</span><h3 id="template-picker-title">Choose your portfolio template</h3><p>Your CV content stays the same. Only the visual design changes. Folio will publish automatically after a short preview window.</p></div><span className="template-current" aria-live="polite">Selected: {selected.name}</span></div>
         <div className="template-options">
           {templates.map(option=><button type="button" key={option.id} className={"template-option "+(template===option.id?"is-selected":"")} aria-pressed={template===option.id} onClick={()=>{setTemplate(option.id);}}>
             <span className={"template-swatch swatch-"+option.id} aria-hidden="true"><i/><i/><i/></span>
@@ -417,8 +437,9 @@ export default function App() {
         {published&&!premium&&<p className="template-plan-note">You can preview all four designs. Applying a different design to an already published portfolio is an update and requires Premium.</p>}
       </section>
       {currentPortfolio&&<PortfolioPreview data={currentPortfolio} showShare={published}/>}
-      <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish()}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" disabled={busy} onClick={()=>pendingPdfFile?void saveGeneratedPdf():void download()}><Download size={17}/> {busy?"Generating PDF…":pendingPdfFile?"Save PDF to Files":"Save as PDF"}</button></div>
-      {(published||message!=="Your portfolio has been generated.")&&<div className="published" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<div className="published-link"><a className="view-digital-cv" href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))} target="_blank" rel="noreferrer"><Globe2 size={15}/> View your Digital CV <ArrowRight size={14}/></a><small>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</small></div>}</span></div>}
+      <div className="workspace-status" role="status" aria-live="polite">{message}</div>
+      <div className="actions"><button className="primary" disabled={busy} onClick={()=>void publish({scrollToResult:true})}>{busy?<LoaderCircle className="spin" size={17}/>:<Globe2 size={17}/>} {busy?"Publishing…":published?"Update published portfolio":"Publish portfolio"} {!busy&&<ArrowRight size={16}/>}</button><button className="secondary" disabled={busy} onClick={()=>pendingPdfFile?void saveGeneratedPdf():void download()}><Download size={17}/> {busy?"Generating PDF…":pendingPdfFile?"Save PDF to Files":"Save as PDF"}</button></div>
+      {(published||message!=="Your portfolio has been generated.")&&<div className="published" id="publish-result" role="status" aria-live="polite"><Check size={17}/><span><b>{published?"Portfolio published.":message}</b>{published&&<div className="published-link"><a className="view-digital-cv" href={"/"+(portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48))} target="_blank" rel="noreferrer"><Globe2 size={15}/> View your Digital CV <ArrowRight size={14}/></a><small>folio.hellogomogie.com/{portfolio.slug||name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)}</small></div>}</span></div>}
     </section>}
     <section className="how"><div className="eyebrow">THE SIMPLE WAY TO STAND OUT</div><div className="steps"><div><b>01</b><h3>Upload</h3><p>Give Folio your existing CV.</p></div><div><b>02</b><h3>Organise</h3><p>Your story is organised into a professional portfolio.</p></div><div><b>03</b><h3>Go live</h3><p>Get a shareable digital presence.</p></div></div></section>
     <footer><span>FOLIO BY GOMOGIE</span><span>MAKE YOUR NEXT MOVE MEMORABLE.</span></footer>
