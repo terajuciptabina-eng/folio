@@ -213,6 +213,7 @@ export default function App() {
     finally {setBusy(false);}
   }
   async function publish(options:{scrollToResult?:boolean}={}) {
+    setAutoPublishAfterUpload(false);
     if(!currentPortfolio)return;
     if(published&&!premium){setSubscriptionIntent("update");setShowPremium(true);return;}
     // Keep the published URL stable when a user edits their display name.
