@@ -519,7 +519,7 @@ export default function App() {
 
 function PortfolioPreview({data,showShare=false}:{data:Portfolio;showShare?:boolean}) {
   const [copied,setCopied]=useState(false);
-  const portfolioUrl=window.location.pathname.split("/").filter(Boolean).length>0?window.location.href:window.location.origin+"/"+data.slug;
+  const portfolioUrl=new URL("/"+encodeURIComponent(data.slug),window.location.origin).toString();
   async function copyPortfolioLink(){
     try{await navigator.clipboard.writeText(portfolioUrl);setCopied(true);window.setTimeout(()=>setCopied(false),2200);}
     catch{const field=document.createElement("textarea");field.value=portfolioUrl;field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();const ok=document.execCommand("copy");field.remove();if(ok){setCopied(true);window.setTimeout(()=>setCopied(false),2200);}else window.prompt("Copy your Digital CV link:",portfolioUrl);}
