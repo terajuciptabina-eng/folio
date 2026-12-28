@@ -715,7 +715,32 @@ export default {
       return new Response("Event ignored", { status: 200 });
     }
     if (path === "/api/billing/paypal/return" && req.method === "GET") {
-      return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+      const subscriptionId = String(url.searchParams.get("subscription_id") || url.searchParams.get("ba_token") || "").trim();
+      if (!subscriptionId || !/^[A-Z0-9-]{5,80}$/i.test(subscriptionId)) {
+        return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+      }
+      try {
+        const linked = await env.DB.prepare("SELECT account_id FROM paypal_subscriptions WHERE subscription_id=?")
+          .bind(subscriptionId).first<{ account_id: string }>();
+        if (!linked) return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+        const token = await paypalAccessToken(env);
+        const response = await fetch(paypalApiBase(env) + "/v1/billing/subscriptions/" + encodeURIComponent(subscriptionId), {
+          headers: { Authorization: "Bearer " + token, Accept: "application/json" }
+        });
+        if (!response.ok) {
+          console.error("Folio PayPal return verification failed", { status: response.status });
+          return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+        }
+        const details = await response.json() as { id?: string; status?: string };
+        if (details.id !== subscriptionId) return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+        await env.DB.prepare("UPDATE paypal_subscriptions SET status=?,updated_at=CURRENT_TIMESTAMP WHERE subscription_id=?")
+          .bind(String(details.status || "APPROVAL_PENDING"), subscriptionId).run();
+        const result = String(details.status || "").toUpperCase() === "ACTIVE" ? "success" : "pending";
+        return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=" + result, 302);
+      } catch (error) {
+        console.error("Folio PayPal return verification error", { reason: error instanceof Error ? error.message : "UNKNOWN" });
+        return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
+      }
     }
     if (path === "/api/billing/create" && req.method === "POST") {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
