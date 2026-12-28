@@ -12,6 +12,11 @@ export interface Env {
   TOYYIBPAY_SANDBOX_CATEGORY_CODE?: string;
   TOYYIBPAY_LIVE_SECRET_KEY?: string;
   TOYYIBPAY_LIVE_CATEGORY_CODE?: string;
+  PAYPAL_MODE?: string;
+  PAYPAL_CLIENT_ID?: string;
+  PAYPAL_CLIENT_SECRET?: string;
+  PAYPAL_PLAN_ID?: string;
+  PAYPAL_WEBHOOK_ID?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
@@ -339,6 +344,45 @@ async function toyyibPayConfig(env: Env) {
   return resolveToyyibPayConfig(env, mode);
 }
 
+function paypalApiBase(env: Env) {
+  return String(env.PAYPAL_MODE || "sandbox").trim().toLowerCase() === "live"
+    ? "https://api-m.paypal.com"
+    : "https://api-m.sandbox.paypal.com";
+}
+async function paypalAccessToken(env: Env) {
+  if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_CLIENT_SECRET) throw new Error("PayPal API credentials are not configured.");
+  const credentials = btoa(env.PAYPAL_CLIENT_ID + ":" + env.PAYPAL_CLIENT_SECRET);
+  const response = await fetch(paypalApiBase(env) + "/v1/oauth2/token", {
+    method: "POST",
+    headers: { Authorization: "Basic " + credentials, "Content-Type": "application/x-www-form-urlencoded" },
+    body: "grant_type=client_credentials"
+  });
+  if (!response.ok) throw new Error("PayPal authentication failed (" + response.status + ").");
+  const data = await response.json() as { access_token?: string };
+  if (!data.access_token) throw new Error("PayPal did not return an access token.");
+  return data.access_token;
+}
+async function verifyPayPalWebhook(env: Env, headers: Headers, event: unknown) {
+  if (!env.PAYPAL_WEBHOOK_ID) throw new Error("PayPal webhook ID is not configured.");
+  const token = await paypalAccessToken(env);
+  const response = await fetch(paypalApiBase(env) + "/v1/notifications/verify-webhook-signature", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      auth_algo: headers.get("paypal-auth-algo"),
+      cert_url: headers.get("paypal-cert-url"),
+      transmission_id: headers.get("paypal-transmission-id"),
+      transmission_sig: headers.get("paypal-transmission-sig"),
+      transmission_time: headers.get("paypal-transmission-time"),
+      webhook_id: env.PAYPAL_WEBHOOK_ID,
+      webhook_event: event
+    })
+  });
+  if (!response.ok) return false;
+  const result = await response.json() as { verification_status?: string };
+  return result.verification_status === "SUCCESS";
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const origin = req.headers.get("Origin");
@@ -556,6 +600,94 @@ export default {
       const sub = await env.DB.prepare("SELECT status,starts_at,expires_at FROM subscriptions WHERE account_id=?").bind(account.id).first<{status:string;starts_at:string|null;expires_at:string|null}>();
       const premium = Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now());
       return json({ account: { id: account.id, fullName: account.full_name, email: account.email, phone: account.phone }, premium, subscription: sub || null }, 200, origin);
+    }
+    if (path === "/api/billing/paypal/create" && req.method === "POST") {
+      if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
+      const account = await currentAccount(req, env);
+      if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
+      if (!env.PAYPAL_PLAN_ID) return json({ error: "PayPal subscription plan is not configured yet." }, 503, origin);
+      try {
+        const token = await paypalAccessToken(env);
+        const response = await fetch(paypalApiBase(env) + "/v1/billing/subscriptions", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Prefer: "return=representation" },
+          body: JSON.stringify({
+            plan_id: env.PAYPAL_PLAN_ID,
+            custom_id: account.id,
+            subscriber: { name: { given_name: account.full_name.slice(0, 120) }, email_address: account.email },
+            application_context: {
+              brand_name: "Folio by GomoGie",
+              locale: "en-MY",
+              user_action: "SUBSCRIBE_NOW",
+              shipping_preference: "NO_SHIPPING",
+              return_url: env.PUBLIC_BASE_URL + "/api/billing/paypal/return",
+              cancel_url: env.PUBLIC_BASE_URL + "/?payment=cancelled"
+            }
+          })
+        });
+        const data = await response.json() as { id?: string; status?: string; links?: Array<{ rel?: string; href?: string }> };
+        const approval = data.links?.find(link => link.rel === "approve")?.href;
+        if (!response.ok || !data.id || !approval || !/^https:\/\//i.test(approval)) {
+          console.error("Folio PayPal subscription creation failed", { status: response.status, paypalStatus: data.status || "unknown" });
+          return json({ error: "PayPal could not create the subscription. Check the PayPal plan and API credentials." }, 502, origin);
+        }
+        await env.DB.prepare("INSERT INTO paypal_subscriptions (account_id,subscription_id,status) VALUES (?,?,?) ON CONFLICT(account_id) DO UPDATE SET subscription_id=excluded.subscription_id,status=excluded.status,updated_at=CURRENT_TIMESTAMP")
+          .bind(account.id, data.id, data.status || "APPROVAL_PENDING").run();
+        return json({ checkoutUrl: approval, subscriptionId: data.id, provider: "paypal" }, 200, origin);
+      } catch (error) {
+        console.error("Folio PayPal subscription setup failed", { reason: error instanceof Error ? error.message : "UNKNOWN" });
+        return json({ error: "PayPal is temporarily unavailable or not configured." }, 503, origin);
+      }
+    }
+    if (path === "/api/billing/paypal/webhook" && req.method === "POST") {
+      let event: any;
+      try { event = await req.json(); } catch { return new Response("Invalid event", { status: 400 }); }
+      try {
+        if (!await verifyPayPalWebhook(env, req.headers, event)) return new Response("Invalid PayPal signature", { status: 403 });
+      } catch (error) {
+        console.error("Folio PayPal webhook verification failed", { reason: error instanceof Error ? error.message : "UNKNOWN" });
+        return new Response("Webhook verification unavailable", { status: 503 });
+      }
+      const eventType = String(event?.event_type || "");
+      const resource = event?.resource || {};
+      const subscriptionId = String(resource?.billing_agreement_id || resource?.id || "");
+      if (eventType === "BILLING.SUBSCRIPTION.ACTIVATED" || eventType === "BILLING.SUBSCRIPTION.UPDATED") {
+        const id = String(resource?.id || "");
+        if (id) await env.DB.prepare("UPDATE paypal_subscriptions SET status=?,updated_at=CURRENT_TIMESTAMP WHERE subscription_id=?")
+          .bind(String(resource.status || "ACTIVE"), id).run();
+        return new Response("OK", { status: 200 });
+      }
+      if (eventType === "BILLING.SUBSCRIPTION.CANCELLED" || eventType === "BILLING.SUBSCRIPTION.SUSPENDED" || eventType === "BILLING.SUBSCRIPTION.EXPIRED") {
+        const id = String(resource?.id || "");
+        if (id) await env.DB.prepare("UPDATE paypal_subscriptions SET status=?,updated_at=CURRENT_TIMESTAMP WHERE subscription_id=?")
+          .bind(String(resource.status || eventType.split(".").pop()), id).run();
+        return new Response("OK", { status: 200 });
+      }
+      if (eventType === "PAYMENT.SALE.COMPLETED") {
+        const saleId = String(resource?.id || "");
+        const agreementId = String(resource?.billing_agreement_id || subscriptionId);
+        const amount = resource?.amount || {};
+        const value = Number(amount.total ?? amount.value ?? NaN);
+        const currency = String(amount.currency ?? amount.currency_code ?? "");
+        if (!saleId || !agreementId || currency !== "MYR" || !Number.isFinite(value) || Math.round(value * 100) !== 990) {
+          return new Response("Payment does not match Folio Premium pricing", { status: 400 });
+        }
+        const link = await env.DB.prepare("SELECT account_id FROM paypal_subscriptions WHERE subscription_id=?")
+          .bind(agreementId).first<{ account_id: string }>();
+        if (!link) return new Response("Subscription not found", { status: 404 });
+        const paymentId = crypto.randomUUID();
+        const orderId = "PAYPAL-" + saleId.slice(0, 80);
+        await env.DB.prepare("INSERT OR IGNORE INTO payments (id,account_id,order_id,amount_sen,status,gateway_mode,gateway_provider,provider_transaction_id,paid_at) VALUES (?,?,?,990,'paid',?,'paypal',?,CURRENT_TIMESTAMP)")
+          .bind(paymentId, link.account_id, orderId, String(env.PAYPAL_MODE || "sandbox").toLowerCase(), saleId).run();
+        const payment = await env.DB.prepare("SELECT id FROM payments WHERE order_id=? AND status='paid' AND subscription_activated_at IS NULL")
+          .bind(orderId).first<{ id: string }>();
+        if (payment) await activateVerifiedPayment(env, payment.id, saleId);
+        return new Response("OK", { status: 200 });
+      }
+      return new Response("Event ignored", { status: 200 });
+    }
+    if (path === "/api/billing/paypal/return" && req.method === "GET") {
+      return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
     }
     if (path === "/api/billing/create" && req.method === "POST") {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
