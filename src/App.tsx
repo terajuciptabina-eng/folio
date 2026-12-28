@@ -209,7 +209,7 @@ export default function App() {
     setBusy(true);setAutoPublishAfterUpload(false);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
       const text=await readCV(file);
-      if(text.replace(/\[\[FOLIO_[^\]]+\]\]/g,"").trim().length<80) throw new Error("Kandungan CV tidak dapat dibaca dengan jelas. Sila muat naik PDF atau DOCX yang lebih jelas.");
+      if(text.replace(/\[\[FOLIO_[^\]]+\]\]/g,"").trim().length<80) throw new Error("Kandungan CV tidak dapat dibaca dengan jelas. Sila muat naik PDF, DOCX atau gambar CV yang lebih jelas.");
       setMessage("Identifying your name…");
       const detectedName=await extractCVName(file,text);
       if(!detectedName) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon jelas pada bahagian atas dokumen.");
