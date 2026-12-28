@@ -294,10 +294,10 @@ function paymentGatewayCandidates(env: Env, storedMode?: string) {
   if (storedMode === "sandbox" || storedMode === "live") return [resolveToyyibPayConfig(env, storedMode)];
   return [resolveToyyibPayConfig(env, "live"), resolveToyyibPayConfig(env, "sandbox")];
 }
-async function verifyPaymentForStoredMode(env: Env, storedMode: string | null | undefined, billCode: string, orderId: string) {
+async function verifyPaymentForStoredMode(env: Env, storedMode: string | null | undefined, billCode: string, orderId: string, expectedAmountSen=990) {
   for (const gateway of paymentGatewayCandidates(env, storedMode || undefined)) {
     if (!gateway.secretKey) continue;
-    try { if (await verifyToyyibPayPayment(env, gateway, billCode, orderId)) return gateway; }
+    try { if (await verifyToyyibPayPayment(env, gateway, billCode, orderId, expectedAmountSen)) return gateway; }
     catch { /* Continue to the alternate configured gateway for legacy orders. */ }
   }
   return null;
@@ -411,6 +411,21 @@ export default {
           toyyibPayConfig(env)
         ]);
         return json({accounts:accounts?.n||0,portfolios:portfolios?.n||0,activeSubscriptions:subs?.n||0,revenueSen:payments?.n||0,paymentMode:mode.mode},200,origin);
+      }
+      if (path === "/api/admin/pricing" && req.method === "GET") {
+        const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM admin_settings WHERE setting_key IN ('premium_price_myr_sen','premium_price_usd_cents','paypal_plan_id_myr','paypal_plan_id_usd')").all<{setting_key:string;setting_value:string}>();
+        const s=Object.fromEntries((rows.results||[]).map(r=>[r.setting_key,r.setting_value]));
+        return json({priceMyr:Number(s.premium_price_myr_sen||990)/100,priceUsd:Number(s.premium_price_usd_cents||290)/100,paypalPlanMyr:s.paypal_plan_id_myr||"",paypalPlanUsd:s.paypal_plan_id_usd||""},200,origin);
+      }
+      if (path === "/api/admin/pricing" && req.method === "PUT") {
+        let b:{priceMyr?:number;priceUsd?:number;paypalPlanMyr?:string;paypalPlanUsd?:string};try{b=await req.json() as typeof b}catch{return json({error:"Invalid pricing settings."},400,origin)}
+        const myr=Math.round(Number(b.priceMyr)*100),usd=Math.round(Number(b.priceUsd)*100),pm=String(b.paypalPlanMyr||"").trim(),pu=String(b.paypalPlanUsd||"").trim();
+        if(!Number.isSafeInteger(myr)||myr<100||myr>10000000||!Number.isSafeInteger(usd)||usd<100||usd>10000000||Math.abs(Number(b.priceMyr)*100-myr)>0.001||Math.abs(Number(b.priceUsd)*100-usd)>0.001)return json({error:"Enter valid prices with at most two decimal places."},400,origin);
+        if((myr!==990&&!pm)||(usd!==290&&!pu))return json({error:"A matching PayPal Plan ID is required whenever a PayPal price changes."},409,origin);
+        const entries:[string,string][]=[["premium_price_myr_sen",String(myr)],["premium_price_usd_cents",String(usd)],["paypal_plan_id_myr",pm],["paypal_plan_id_usd",pu]];
+        await env.DB.batch(entries.map(([k,v])=>env.DB.prepare("INSERT INTO admin_settings (setting_key,setting_value,updated_by,updated_at) VALUES (?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(k,v,actor.email)));
+        await audit("pricing.updated","premium_pricing",{priceMyrSen:myr,priceUsdCents:usd});
+        return json({ok:true},200,origin);
       }
       if (path === "/api/admin/payment-mode" && req.method === "GET") {
         const config=await toyyibPayConfig(env);
@@ -604,16 +619,22 @@ export default {
       return json({ account: { id: account.id, fullName: account.full_name, email: account.email, phone: account.phone }, premium, subscription: sub || null }, 200, origin);
     }
     if (path === "/api/billing/options" && req.method === "GET") {
-      const country = String(req.headers.get("cf-ipcountry") || "XX").toUpperCase();
-      return json({ country, providers: country === "MY" ? ["toyyibpay","paypal"] : ["paypal"], currency: country === "MY" ? "MYR" : "USD", amount: country === "MY" ? "9.90" : "2.90", durationDays: 30 }, 200, origin);
+      const country=String(req.headers.get("cf-ipcountry")||"XX").toUpperCase();
+      const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM admin_settings WHERE setting_key IN ('premium_price_myr_sen','premium_price_usd_cents')").all<{setting_key:string;setting_value:string}>();
+      const s=Object.fromEntries((rows.results||[]).map(r=>[r.setting_key,r.setting_value]));
+      const amount=country==="MY"?Number(s.premium_price_myr_sen||990)/100:Number(s.premium_price_usd_cents||290)/100;
+      return json({country,providers:country==="MY"?["toyyibpay","paypal"]:["paypal"],currency:country==="MY"?"MYR":"USD",amount:amount.toFixed(2),durationDays:30},200,origin);
     }
     if (path === "/api/billing/paypal/create" && req.method === "POST") {
       const country = String(req.headers.get("cf-ipcountry") || "XX").toUpperCase();
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       const account = await currentAccount(req, env);
       if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
-      const paypalPlanId = country === "MY" ? env.PAYPAL_PLAN_ID_MYR : (env.PAYPAL_PLAN_ID_USD || env.PAYPAL_PLAN_ID);
-      if (!paypalPlanId) return json({ error: country === "MY" ? "Configure the PayPal MYR 9.90 monthly plan ID." : "Configure the PayPal USD 2.90 monthly plan ID." }, 503, origin);
+      const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM admin_settings WHERE setting_key IN ('premium_price_myr_sen','premium_price_usd_cents','paypal_plan_id_myr','paypal_plan_id_usd')").all<{setting_key:string;setting_value:string}>();
+      const s=Object.fromEntries((rows.results||[]).map(r=>[r.setting_key,r.setting_value]));
+      const currency=country==="MY"?"MYR":"USD", amountMinor=country==="MY"?Number(s.premium_price_myr_sen||990):Number(s.premium_price_usd_cents||290);
+      const paypalPlanId=country==="MY"?(s.paypal_plan_id_myr||env.PAYPAL_PLAN_ID_MYR):(s.paypal_plan_id_usd||env.PAYPAL_PLAN_ID_USD||env.PAYPAL_PLAN_ID);
+      if(!paypalPlanId)return json({error:"Configure a PayPal plan matching "+currency+" "+(amountMinor/100).toFixed(2)+"."},503,origin);
       try {
         const token = await paypalAccessToken(env);
         const response = await fetch(paypalApiBase(env) + "/v1/billing/subscriptions", {
@@ -639,8 +660,8 @@ export default {
           console.error("Folio PayPal subscription creation failed", { status: response.status, paypalStatus: data.status || "unknown" });
           return json({ error: "PayPal could not create the subscription. Check the PayPal plan and API credentials." }, 502, origin);
         }
-        await env.DB.prepare("INSERT INTO paypal_subscriptions (account_id,subscription_id,status) VALUES (?,?,?) ON CONFLICT(account_id) DO UPDATE SET subscription_id=excluded.subscription_id,status=excluded.status,updated_at=CURRENT_TIMESTAMP")
-          .bind(account.id, data.id, data.status || "APPROVAL_PENDING").run();
+        await env.DB.prepare("INSERT INTO paypal_subscriptions (account_id,subscription_id,status,currency,amount_minor) VALUES (?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET subscription_id=excluded.subscription_id,status=excluded.status,currency=excluded.currency,amount_minor=excluded.amount_minor,updated_at=CURRENT_TIMESTAMP")
+          .bind(account.id,data.id,data.status||"APPROVAL_PENDING",currency,amountMinor).run();
         return json({ checkoutUrl: approval, subscriptionId: data.id, provider: "paypal" }, 200, origin);
       } catch (error) {
         console.error("Folio PayPal subscription setup failed", { reason: error instanceof Error ? error.message : "UNKNOWN" });
@@ -677,12 +698,10 @@ export default {
         const amount = resource?.amount || {};
         const value = Number(amount.total ?? amount.value ?? NaN);
         const currency = String(amount.currency ?? amount.currency_code ?? "");
-        const expectedAmount = currency === "MYR" ? 990 : currency === "USD" ? 290 : -1;
-        if (!saleId || !agreementId || !Number.isFinite(value) || Math.round(value * 100) !== expectedAmount) {
-          return new Response("Payment does not match Folio Premium pricing", { status: 400 });
-        }
-        const link = await env.DB.prepare("SELECT account_id FROM paypal_subscriptions WHERE subscription_id=?")
-          .bind(agreementId).first<{ account_id: string }>();
+        if(!saleId||!agreementId||!Number.isFinite(value)||!["MYR","USD"].includes(currency))return new Response("Invalid Folio Premium payment",{status:400});
+        const link=await env.DB.prepare("SELECT account_id,currency,amount_minor FROM paypal_subscriptions WHERE subscription_id=?").bind(agreementId).first<{account_id:string;currency:string|null;amount_minor:number|null}>();
+        const expectedAmount=link?.amount_minor??(currency==="MYR"?990:currency==="USD"?290:-1);
+        if(!link||(link.currency&&link.currency!==currency)||Math.round(value*100)!==expectedAmount)return new Response("Payment does not match subscription price",{status:400});
         if (!link) return new Response("Subscription not found", { status: 404 });
         const paymentId = crypto.randomUUID();
         const orderId = "PAYPAL-" + saleId.slice(0, 80);
@@ -718,8 +737,11 @@ export default {
       try { gateway = await toyyibPayConfig(env); } catch { return json({ error: "ToyyibPay mode configuration is invalid." }, 503, origin); }
       if (!gateway.secretKey || !gateway.categoryCode) return json({ error: "ToyyibPay is not configured for the selected mode. Add the matching server-side Worker secrets." }, 503, origin);
       const orderId = "FOLIO-" + crypto.randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase();
+      const price=await env.DB.prepare("SELECT setting_value FROM admin_settings WHERE setting_key='premium_price_myr_sen'").first<{setting_value:string}>();
+      const amountSen=Number(price?.setting_value||990);
+      if(!Number.isSafeInteger(amountSen)||amountSen<100)return json({error:"Premium pricing is invalid."},503,origin);
       await env.DB.prepare("INSERT INTO payments (id,account_id,order_id,amount_sen,status,gateway_mode) VALUES (?,?,?,?, 'pending',?)")
-        .bind(crypto.randomUUID(), account.id, orderId, 990, gateway.mode).run();
+        .bind(crypto.randomUUID(),account.id,orderId,amountSen,gateway.mode).run();
       try {
         const base = gateway.baseUrl;
         const form = new URLSearchParams({
@@ -729,7 +751,7 @@ export default {
           billDescription: "Folio Premium subscription for 30 days",
           billPriceSetting: "1",
           billPayorInfo: "1",
-          billAmount: "990",
+          billAmount: String(amountSen),
           billReturnUrl: env.PUBLIC_BASE_URL + "/api/billing/return?order_id=" + encodeURIComponent(orderId),
           billCallbackUrl: env.PUBLIC_BASE_URL + "/api/billing/callback",
           billExternalReferenceNo: orderId,
@@ -757,7 +779,7 @@ export default {
           throw new Error("TOYYIBPAY_CREATE_BILL_REJECTED: " + (diagnostic || "EMPTY_RESPONSE"));
         }
         await env.DB.prepare("UPDATE payments SET bill_code=?,updated_at=CURRENT_TIMESTAMP WHERE order_id=?").bind(String(billCode), orderId).run();
-        return json({ checkoutUrl: base + "/" + encodeURIComponent(String(billCode)), orderId, amount: "RM9.90", durationDays: 30 }, 200, origin);
+        return json({ checkoutUrl: base + "/" + encodeURIComponent(String(billCode)), orderId, amount: "RM"+(amountSen/100).toFixed(2), durationDays: 30 }, 200, origin);
       } catch (error) {
         await env.DB.prepare("UPDATE payments SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE order_id=? AND status='pending'").bind(orderId).run();
         const diagnostic = error instanceof Error ? error.message.slice(0, 220) : "UNKNOWN";
@@ -773,7 +795,7 @@ export default {
       if (!/^[123]$/.test(status) || !orderId || !refno || !billCode) return new Response("Invalid callback", { status: 400 });
       const payment = await env.DB.prepare("SELECT id,account_id,amount_sen,status,bill_code,gateway_mode FROM payments WHERE order_id=?")
         .bind(orderId).first<{id:string;account_id:string;amount_sen:number;status:string;bill_code:string|null;gateway_mode:string|null}>();
-      if (!payment || payment.bill_code !== billCode || payment.amount_sen !== 990) return new Response("Payment reference not found", { status: 404 });
+      if (!payment || payment.bill_code !== billCode || payment.amount_sen < 100) return new Response("Payment reference not found", { status: 404 });
       let verifiedGateway: ReturnType<typeof resolveToyyibPayConfig> | null = null;
       for (const candidate of paymentGatewayCandidates(env, payment.gateway_mode || undefined)) {
         if (!candidate.secretKey) continue;
@@ -790,7 +812,7 @@ export default {
       }
       if (status !== "1") return new Response("OK", { status: 200 });
       try {
-        const verified = await verifyToyyibPayPayment(env, verifiedGateway, billCode, orderId);
+        const verified = await verifyToyyibPayPayment(env, verifiedGateway, billCode, orderId, payment.amount_sen);
         if (!verified) return new Response("Payment not verified", { status: 403 });
         await activateVerifiedPayment(env, payment.id, refno);
         return new Response("OK", { status: 200 });
@@ -809,10 +831,10 @@ export default {
       try {
         const payment = await env.DB.prepare("SELECT id,amount_sen,status,bill_code,gateway_mode FROM payments WHERE order_id=?")
           .bind(orderId).first<{id:string;amount_sen:number;status:string;bill_code:string|null;gateway_mode:string|null}>();
-        if (!payment || payment.bill_code !== billCode || payment.amount_sen !== 990) {
+        if (!payment || payment.bill_code !== billCode || payment.amount_sen < 100) {
           return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
         }
-        const gateway = await verifyPaymentForStoredMode(env, payment.gateway_mode, billCode, orderId);
+        const gateway = await verifyPaymentForStoredMode(env, payment.gateway_mode, billCode, orderId, payment.amount_sen);
         if (!gateway) return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=pending", 302);
         await activateVerifiedPayment(env, payment.id, "return-url-verified");
         return Response.redirect(env.PUBLIC_BASE_URL + "/?payment=success", 302);
@@ -826,7 +848,7 @@ export default {
       if (!account) return json({ premium: false, status: "sign-in-required" }, 401, origin);
       const payment = await env.DB.prepare("SELECT id,order_id,bill_code,amount_sen,gateway_mode FROM payments WHERE account_id=? AND status IN ('pending','paid') AND subscription_activated_at IS NULL ORDER BY created_at DESC LIMIT 1")
         .bind(account.id).first<{id:string;order_id:string;bill_code:string|null;amount_sen:number;gateway_mode:string|null}>();
-      if (!payment || !payment.bill_code || payment.amount_sen !== 990) {
+      if (!payment || !payment.bill_code || payment.amount_sen < 100) {
         const sub = await env.DB.prepare("SELECT status,expires_at FROM subscriptions WHERE account_id=?").bind(account.id).first<{status:string;expires_at:string|null}>();
         return json({ premium: Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now()), status: "no-unsettled-payment" }, 200, origin);
       }
