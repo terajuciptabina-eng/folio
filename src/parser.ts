@@ -422,6 +422,34 @@ export async function extractCVPhoto(file: File): Promise<string> {
 }
 
 
+export function alignImageExperienceDates(inputLines: string[]): string[] {
+  const lines = [...inputLines];
+  for (let i = 0; i < lines.length; i++) {
+    const line = clean(lines[i]);
+    const match = dateRange.exec(line);
+    if (!match) continue;
+    const prefix = clean(line.slice(0, match.index));
+    const isHeading = (value: string) => {
+      const parts = value.split(/\s+[-–—]\s+/);
+      return parts.length === 2 && parts[0].length < 65 && looksLikeRole(parts[0]) && value.length < 150;
+    };
+    if (isHeading(prefix)) continue;
+
+    // In designed CVs the date is often vertically centered beside the bullet
+    // list, not beside the job heading. Move it to the nearest preceding role
+    // heading while preserving any bullet text on the OCR line.
+    for (let j = i - 1; j >= Math.max(0, i - 9); j--) {
+      const candidate = clean(lines[j]);
+      if (isHeading(candidate) && !dateRange.test(candidate)) {
+        lines[j] = candidate + "  " + match[0].trim();
+        lines[i] = prefix;
+        break;
+      }
+    }
+  }
+  return lines.filter(Boolean);
+}
+
 /**
  * OCR raster CVs at a high working resolution. Tesseract's line boxes are
  * re-ordered by visual position so dates in a right-hand column stay aligned
@@ -478,7 +506,7 @@ export async function readImageCV(file: File): Promise<string> {
         const ordered = rows.sort((a, b) => a.y - b.y).map(row =>
           row.parts.sort((a, b) => a.x0 - b.x0).map(part => part.text).join("  ").trim()
         ).filter(Boolean);
-        const text = ordered.join("\n").trim();
+        const text = alignImageExperienceDates(ordered).join("\n").trim();
         if (text.length >= 80) return text;
       }
       const fallback = result.data.text?.trim() || "";
