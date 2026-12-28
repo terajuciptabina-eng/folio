@@ -117,6 +117,7 @@ export default function App() {
   const [billingBusy,setBillingBusy]=useState(false);
   const [billingError,setBillingError]=useState("");
   const [billingPhone,setBillingPhone]=useState("");
+  const [selectedGateway,setSelectedGateway]=useState<"toyyibpay"|"paypal">("toyyibpay");
   const [myPortfolios,setMyPortfolios]=useState<Array<{slug:string;name:string;updatedAt:string;content:Portfolio}>>([]);
   const [portfoliosLoading,setPortfoliosLoading]=useState(false);
   const [portfoliosError,setPortfoliosError]=useState("");
@@ -322,12 +323,15 @@ export default function App() {
     setBillingBusy(true);
     setBillingError("");
     try {
-      const response=await fetch("/api/billing/create",{method:"POST",credentials:"same-origin",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({phone:billingPhone})});
+      const paypal=selectedGateway==="paypal";
+      const response=await fetch(paypal?"/api/billing/paypal/create":"/api/billing/create",{method:"POST",credentials:"same-origin",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(paypal?{}:{phone:billingPhone})});
       const raw=await response.text();
       let data:any={};
       try{data=raw?JSON.parse(raw):{};}catch{throw new Error("The payment service returned an unreadable response. Please try again.");}
       if(!response.ok)throw new Error(data.error||`Payment service error (${response.status}). Please try again.`);
-      if(typeof data.checkoutUrl!=="string"||!/^https:\/\/(?:dev\.)?toyyibpay\.com\//i.test(data.checkoutUrl))throw new Error("ToyyibPay did not return a valid checkout link.");
+      const validUrl=typeof data.checkoutUrl==="string"&&/^https:\/\//i.test(data.checkoutUrl);
+      const validProvider=paypal?/^https:\/\/(?:www\.)?(?:sandbox\.)?paypal\.com\//i.test(data.checkoutUrl||""):/^https:\/\/(?:dev\.)?toyyibpay\.com\//i.test(data.checkoutUrl||"");
+      if(!validUrl||!validProvider)throw new Error(paypal?"PayPal did not return a valid approval link.":"ToyyibPay did not return a valid checkout link.");
       location.assign(data.checkoutUrl);
     } catch(err){
       const reason=err instanceof Error?err.message:"Unable to start checkout.";
@@ -492,8 +496,12 @@ export default function App() {
       <div className="eyebrow">FREE OR PREMIUM — YOU CHOOSE</div><h2 id="premium-title">Your portfolio.<br/>Your choice.</h2>
       <p className="access-intro">Publish your Digital CV once and use its personal link for free. Subscribe only if you need to make changes or download a PDF.</p>
       <div className="access-table-wrap"><table className="access-table"><thead><tr><th>Function</th><th>Free Account</th><th>Premium</th></tr></thead><tbody><tr><td>Publish Digital CV</td><td>✓</td><td>✓</td></tr><tr><td>Personal portfolio link</td><td>✓</td><td>✓</td></tr><tr><td>Share and public viewing</td><td>✓</td><td>✓</td></tr><tr><td>Keep portfolio online</td><td>✓</td><td>✓</td></tr><tr><td>Edit Digital CV content</td><td>—</td><td>✓</td></tr><tr><td>Update published Digital CV</td><td>—</td><td>✓</td></tr><tr><td>Save / Download A4 PDF</td><td>—</td><td>✓</td></tr><tr><td>Price</td><td>RM0</td><td>RM9.90 / 30 days</td></tr></tbody></table></div>
-      {account&&!account.phone&&<label className="billing-phone-label">Phone number for ToyyibPay<input type="tel" inputMode="tel" autoComplete="tel" placeholder="e.g. 0123456789 or +60123456789" value={billingPhone} onChange={e=>setBillingPhone(e.target.value)} required/></label>}
-      <button type="button" className="primary modal-submit" disabled={billingBusy} onClick={()=>{setBillingError("");if(!account){setShowPremium(false);setAuthMode("login");}else void startPremium();}}>{billingBusy?"Preparing checkout…":account?"Get Premium — RM9.90":"Sign in to get Premium"}</button>
+      {account&&<div className="payment-method-options" role="group" aria-label="Payment method">
+        <button type="button" className={selectedGateway==="toyyibpay"?"primary":"secondary"} aria-pressed={selectedGateway==="toyyibpay"} onClick={()=>{setSelectedGateway("toyyibpay");setBillingError("");}}>ToyyibPay · Malaysia</button>
+        <button type="button" className={selectedGateway==="paypal"?"primary":"secondary"} aria-pressed={selectedGateway==="paypal"} onClick={()=>{setSelectedGateway("paypal");setBillingError("");}}>PayPal · International</button>
+      </div>}
+      {account&&!account.phone&&selectedGateway==="toyyibpay"&&<label className="billing-phone-label">Phone number for ToyyibPay<input type="tel" inputMode="tel" autoComplete="tel" placeholder="e.g. 0123456789 or +60123456789" value={billingPhone} onChange={e=>setBillingPhone(e.target.value)} required/></label>}
+      <button type="button" className="primary modal-submit" disabled={billingBusy} onClick={()=>{setBillingError("");if(!account){setShowPremium(false);setAuthMode("login");}else void startPremium();}}>{billingBusy?"Preparing checkout…":account?"Continue to "+(selectedGateway==="paypal"?"PayPal":"ToyyibPay")+" — RM9.90":"Sign in to get Premium"}</button>
       {billingError&&<p className="billing-error" role="alert">{billingError}</p>}
       <button type="button" className="modal-switch" onClick={()=>{setShowPremium(false);setSubscriptionIntent(null);setMessage("Free account selected. Your published portfolio stays live and can be shared without a subscription.");}}>Continue with Free — no subscription</button>
       <p className="modal-note">Premium access begins after payment is verified and lasts 30 days.</p>
