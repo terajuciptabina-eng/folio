@@ -42,6 +42,7 @@ describe("raster CV OCR extraction", () => {
     const source = [
       "PUTERI NOOR HASHIMAH BINTI MUALLI",
       "ACCOUNTANT",
+      "Tiara Sendayan, Labu, Negeri Sembilan | puterishima1@gmail.com",
       "SUMMARY",
       "Diploma in Logistics graduate with hands on internship experience in accounting. I am a fast learner, highly adaptable, and passionate about developing my skills in accounting and finance.",
       "PROFESSIONAL EXPERIENCE",
@@ -64,6 +65,8 @@ describe("raster CV OCR extraction", () => {
     ].join("\n");
     const result = parseCV(source, "PUTERI NOOR HASHIMAH BINTI MUALLI");
     expect(result.experience).toHaveLength(5);
+    expect(result.location).toBe("Tiara Sendayan, Labu, Negeri Sembilan");
+    expect(result.email).toBe("puterishima1@gmail.com");
     expect(result.experience[0]).toMatchObject({ role: "Account Executive", company: "AQA Corporate", dates: "July 2026 - Sept 2026" });
     expect(result.experience[0].description).toContain("bank reconciliation");
     expect(result.experience[1].dates).toBe("July 2025 - Jun 2026");
