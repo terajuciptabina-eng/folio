@@ -205,6 +205,7 @@ export default function App() {
 
   async function handleFile(file?:File) {
     if(!file)return;
+    const isImageCV=/^image\//i.test(file.type)||/\.(png|jpe?g|webp)$/i.test(file.name);
     setBusy(true);setAutoPublishAfterUpload(false);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
       const text=await readCV(file);
@@ -217,8 +218,9 @@ export default function App() {
       try { extractedPhoto=await extractCVPhoto(file); }
       catch (photoError) { console.warn("Folio: profile photo extraction skipped.",photoError); }
       const data=parseCV(text,detectedName);
+      if(isImageCV&&data.experience.length===0) throw new Error("Folio could read the image, but could not confidently structure its work experience. The portfolio has not been published. Try a sharper, straight-on image or upload the original PDF.");
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
-      setMessage("Your portfolio is ready. Choose a design below, or it will publish automatically shortly.");setAutoPublishAfterUpload(true);
+      setMessage(isImageCV?"Image CV extracted. Review the name, experience and dates before publishing. Folio will not publish an image-based CV automatically.":"Your portfolio is ready. Choose a design below, or it will publish automatically shortly.");setAutoPublishAfterUpload(!isImageCV);
       scrollToElement("portfolio-workspace");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to read this CV.");}
     finally {setBusy(false);}
