@@ -16,6 +16,8 @@ export interface Env {
   PAYPAL_CLIENT_ID?: string;
   PAYPAL_CLIENT_SECRET?: string;
   PAYPAL_PLAN_ID?: string;
+  PAYPAL_PLAN_ID_MYR?: string;
+  PAYPAL_PLAN_ID_USD?: string;
   PAYPAL_WEBHOOK_ID?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
@@ -603,22 +605,22 @@ export default {
     }
     if (path === "/api/billing/options" && req.method === "GET") {
       const country = String(req.headers.get("cf-ipcountry") || "XX").toUpperCase();
-      return json({ country, provider: country === "MY" ? "toyyibpay" : "paypal", currency: country === "MY" ? "MYR" : "USD", amount: country === "MY" ? "9.90" : "2.90", durationDays: 30 }, 200, origin);
+      return json({ country, providers: country === "MY" ? ["toyyibpay","paypal"] : ["paypal"], currency: country === "MY" ? "MYR" : "USD", amount: country === "MY" ? "9.90" : "2.90", durationDays: 30 }, 200, origin);
     }
     if (path === "/api/billing/paypal/create" && req.method === "POST") {
       const country = String(req.headers.get("cf-ipcountry") || "XX").toUpperCase();
-      if (country === "MY") return json({ error: "PayPal checkout is available only outside Malaysia. Please use ToyyibPay." }, 403, origin);
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       const account = await currentAccount(req, env);
       if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
-      if (!env.PAYPAL_PLAN_ID) return json({ error: "PayPal subscription plan is not configured yet." }, 503, origin);
+      const paypalPlanId = country === "MY" ? env.PAYPAL_PLAN_ID_MYR : (env.PAYPAL_PLAN_ID_USD || env.PAYPAL_PLAN_ID);
+      if (!paypalPlanId) return json({ error: country === "MY" ? "Configure the PayPal MYR 9.90 monthly plan ID." : "Configure the PayPal USD 2.90 monthly plan ID." }, 503, origin);
       try {
         const token = await paypalAccessToken(env);
         const response = await fetch(paypalApiBase(env) + "/v1/billing/subscriptions", {
           method: "POST",
           headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Prefer: "return=representation" },
           body: JSON.stringify({
-            plan_id: env.PAYPAL_PLAN_ID,
+            plan_id: paypalPlanId,
             custom_id: account.id,
             subscriber: { name: { given_name: account.full_name.slice(0, 120) }, email_address: account.email },
             application_context: {
@@ -675,7 +677,8 @@ export default {
         const amount = resource?.amount || {};
         const value = Number(amount.total ?? amount.value ?? NaN);
         const currency = String(amount.currency ?? amount.currency_code ?? "");
-        if (!saleId || !agreementId || currency !== "USD" || !Number.isFinite(value) || Math.round(value * 100) !== 290) {
+        const expectedAmount = currency === "MYR" ? 990 : currency === "USD" ? 290 : -1;
+        if (!saleId || !agreementId || !Number.isFinite(value) || Math.round(value * 100) !== expectedAmount) {
           return new Response("Payment does not match Folio Premium pricing", { status: 400 });
         }
         const link = await env.DB.prepare("SELECT account_id FROM paypal_subscriptions WHERE subscription_id=?")
@@ -683,8 +686,8 @@ export default {
         if (!link) return new Response("Subscription not found", { status: 404 });
         const paymentId = crypto.randomUUID();
         const orderId = "PAYPAL-" + saleId.slice(0, 80);
-        await env.DB.prepare("INSERT OR IGNORE INTO payments (id,account_id,order_id,amount_sen,status,gateway_mode,gateway_provider,provider_transaction_id,paid_at) VALUES (?,?,?,290,'paid',?,'paypal',?,CURRENT_TIMESTAMP)")
-          .bind(paymentId, link.account_id, orderId, String(env.PAYPAL_MODE || "sandbox").toLowerCase(), saleId).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO payments (id,account_id,order_id,amount_sen,status,gateway_mode,gateway_provider,provider_transaction_id,paid_at) VALUES (?,?,?,?, 'paid',?,'paypal',?,CURRENT_TIMESTAMP)")
+          .bind(paymentId, link.account_id, orderId, expectedAmount, String(env.PAYPAL_MODE || "sandbox").toLowerCase(), saleId).run();
         const payment = await env.DB.prepare("SELECT id FROM payments WHERE order_id=? AND status='paid' AND subscription_activated_at IS NULL")
           .bind(orderId).first<{ id: string }>();
         if (payment) await activateVerifiedPayment(env, payment.id, saleId);
