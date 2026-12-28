@@ -89,7 +89,7 @@ function collectSections(lines: string[]) {
   return result;
 }
 const stripBullet = (s: string) => clean(s.replace(/^[•●▪◦‣*-]\s*/, ""));
-const dateRange = /(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2}|\d{1,2}[/. -](?:19|20)?\d{2})\s*(?:[-–—]|to)\s*(?:present|current|now|(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2}|\d{1,2}[/. -](?:19|20)?\d{2}))/i;
+const dateRange = /(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2}|\d{1,2}[/. -](?:19|20)?\d{2})\s*(?:[-–—]|to)\s*(?:present|current|now|(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)?(?:19|20)\d{2}|\d{1,2}[/. -](?:19|20)?\d{2}))/i;
 const isDateLine = (s: string) => dateRange.test(s) && s.length < 90;
 const isLikelyHeading = (s: string) => Boolean(headingKind(s));
 const isBullet = (s: string) => /^[•●▪◦‣*-]\s*/.test(s);
