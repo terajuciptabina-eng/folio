@@ -205,10 +205,11 @@ export default function App() {
 
   async function handleFile(file?:File) {
     if(!file)return;
+    const isImageCV=/^image\//i.test(file.type)||/\.(png|jpe?g|webp)$/i.test(file.name);
     setBusy(true);setAutoPublishAfterUpload(false);setPublished(false);setMessage("Reading your CV…");setFileName(file.name);
     try {
       const text=await readCV(file);
-      if(text.replace(/\[\[FOLIO_[^\]]+\]\]/g,"").trim().length<80) throw new Error("Kandungan CV tidak dapat dibaca dengan jelas. Sila muat naik PDF atau DOCX yang lebih jelas.");
+      if(text.replace(/\[\[FOLIO_[^\]]+\]\]/g,"").trim().length<80) throw new Error("Kandungan CV tidak dapat dibaca dengan jelas. Sila muat naik PDF, DOCX atau gambar CV yang lebih jelas.");
       setMessage("Identifying your name…");
       const detectedName=await extractCVName(file,text);
       if(!detectedName) throw new Error("Nama pemilik CV tidak dapat dikenal pasti dengan yakin. Sila pastikan nama calon jelas pada bahagian atas dokumen.");
@@ -217,8 +218,9 @@ export default function App() {
       try { extractedPhoto=await extractCVPhoto(file); }
       catch (photoError) { console.warn("Folio: profile photo extraction skipped.",photoError); }
       const data=parseCV(text,detectedName);
+      if(isImageCV&&data.experience.length===0) throw new Error("Folio could read the image, but could not confidently structure its work experience. The portfolio has not been published. Try a sharper, straight-on image or upload the original PDF.");
       setPortfolio(data);setTemplate(data.template);setName(data.name);setHeadline(data.headline);setSummary(data.summary);setPhotoUrl(extractedPhoto);
-      setMessage("Your portfolio is ready. Choose a design below, or it will publish automatically shortly.");setAutoPublishAfterUpload(true);
+      setMessage(isImageCV?"Image CV extracted. Review the name, experience and dates before publishing. Folio will not publish an image-based CV automatically.":"Your portfolio is ready. Choose a design below, or it will publish automatically shortly.");setAutoPublishAfterUpload(!isImageCV);
       scrollToElement("portfolio-workspace");
     } catch(e) {setMessage(e instanceof Error?e.message:"Unable to read this CV.");}
     finally {setBusy(false);}
@@ -391,9 +393,9 @@ export default function App() {
     <nav className="nav"><a className="brand" href="/"><span className="brand-mark">f.</span> folio<span className="by">by GomoGie</span></a><button type="button" className="mobile-nav-toggle" aria-label={mobileNavOpen?"Close navigation":"Open navigation"} aria-expanded={mobileNavOpen} aria-controls="folio-account-navigation" onClick={()=>setMobileNavOpen(v=>!v)}>{mobileNavOpen?<X size={21}/>:<Menu size={21}/>}</button><div id="folio-account-navigation" className={`nav-account${mobileNavOpen?" is-open":""}`}><span className="nav-note"><span className="live-dot"/> DIGITAL PORTFOLIO STUDIO</span>{accountLoading?null:account?<><button className="nav-link" onClick={()=>{setMobileNavOpen(false);scrollToElement("my-portfolios");}}>My portfolios</button><span className={`plan-status ${premium?"is-premium":"is-free"}`}>{premium?"PREMIUM":"FREE"}{premium&&premiumExpiresAt&&<small>Until {new Date(premiumExpiresAt.replace(" ","T")+"Z").toLocaleDateString()}</small>}</span><span className="account-email">{account.email}</span><button className="nav-link" onClick={()=>{setMobileNavOpen(false);void signOut();}}>Sign out</button></>:<button className="nav-link" onClick={()=>{setMobileNavOpen(false);setAuthMode("login");}}>Sign in</button>}</div></nav>
     <section className="hero"><div className="eyebrow"><Sparkles size={15}/> YOUR CAREER, BEAUTIFULLY PRESENTED</div><h1>One CV.<br/><em>One remarkable</em><br/>portfolio.</h1><p>Upload your CV. Folio turns your experience into a polished digital presence, automatically. Publish and share your portfolio for free. Subscribe only when you want to edit it or save a PDF.</p>
       <label className="upload-card" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void handleFile(e.dataTransfer.files[0]);}}>
-        <input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>void handleFile(e.target.files?.[0])}/>
+        <input type="file" accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={e=>void handleFile(e.target.files?.[0])}/>
         <span className="upload-icon">{busy?<LoaderCircle className="spin"/>:<UploadCloud/>}</span>
-        <strong>{busy?"Creating your portfolio":"Drop your CV here or browse files"}</strong><small>PDF or DOCX · Your portfolio starts with one upload</small>
+        <strong>{busy?"Creating your portfolio":"Drop your CV here or browse files"}</strong><small>PDF, DOCX or CV image (JPG, PNG, WEBP) · One upload, one portfolio</small>
       </label>
       <div className="status-line">{message}</div>
     </section>
