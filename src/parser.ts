@@ -385,11 +385,16 @@ export async function extractCVName(file: File, extractedText = ""): Promise<str
       }
       if (best && best.score >= 0.25) {
         const marginX = Math.round(best.width * 0.08);
-        const marginY = Math.round(best.height * 0.08);
+        // Header portraits can begin just below a small top margin. If the
+        // strongest window touches the top band, shift the crop down to include
+        // the full portrait instead of excess page whitespace.
+        const portraitStartsAtTop = best.y < scanHeight * 0.04;
+        const cropTop = portraitStartsAtTop ? best.y + best.height * 0.15 : best.y - best.height * 0.08;
+        const cropBottom = best.y + best.height * (portraitStartsAtTop ? 1.35 : 1.08);
         const left = Math.max(0, Math.floor((best.x - marginX) / scale));
-        const top = Math.max(0, Math.floor((best.y - marginY) / scale));
+        const top = Math.max(0, Math.floor(cropTop / scale));
         const right = Math.min(bitmap.width, Math.ceil((best.x + best.width + marginX) / scale));
-        const bottom = Math.min(bitmap.height, Math.ceil((best.y + best.height + marginY) / scale));
+        const bottom = Math.min(bitmap.height, Math.ceil(cropBottom / scale));
         const crop = document.createElement("canvas");
         crop.width = right - left;
         crop.height = bottom - top;
