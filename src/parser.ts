@@ -372,6 +372,99 @@ export async function extractCVPhoto(file: File): Promise<string> {
     candidates.push({ url: canvas.toDataURL("image/jpeg", 0.84), score });
   };
 
+  // Raster CVs have no embedded image objects to extract. Detect the
+  // portrait block in the header from its colour, texture and portrait shape.
+  if (/^image\//i.test(file.type) || /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)) {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, 900 / Math.max(bitmap.width, bitmap.height));
+      const scanWidth = Math.max(1, Math.round(bitmap.width * scale));
+      const scanHeight = Math.max(1, Math.round(bitmap.height * scale));
+      const scan = document.createElement("canvas");
+      scan.width = scanWidth; scan.height = scanHeight;
+      const scanContext = scan.getContext("2d", { willReadFrequently: true });
+      if (!scanContext) return "";
+      scanContext.drawImage(bitmap, 0, 0, scanWidth, scanHeight);
+      const pixels = scanContext.getImageData(0, 0, scanWidth, scanHeight).data;
+      const stride = scanWidth + 1;
+      const satIntegral = new Float64Array(stride * (scanHeight + 1));
+      const grayIntegral = new Float64Array(stride * (scanHeight + 1));
+      const graySqIntegral = new Float64Array(stride * (scanHeight + 1));
+      for (let y = 1; y <= scanHeight; y++) {
+        let satRow = 0, grayRow = 0, graySqRow = 0;
+        for (let x = 1; x <= scanWidth; x++) {
+          const offset = ((y - 1) * scanWidth + x - 1) * 4;
+          const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
+          const high = Math.max(red, green, blue), low = Math.min(red, green, blue);
+          const saturation = high ? (high - low) / high : 0;
+          const gray = 0.299 * red + 0.587 * green + 0.114 * blue;
+          satRow += saturation;
+          grayRow += gray;
+          graySqRow += gray * gray;
+          const index = y * stride + x;
+          satIntegral[index] = satIntegral[index - stride] + satRow;
+          grayIntegral[index] = grayIntegral[index - stride] + grayRow;
+          graySqIntegral[index] = graySqIntegral[index - stride] + graySqRow;
+        }
+      }
+      const sumRect = (integral: Float64Array, x: number, y: number, width: number, height: number) => {
+        const x2 = x + width, y2 = y + height;
+        return integral[y2 * stride + x2] - integral[y * stride + x2] -
+          integral[y2 * stride + x] + integral[y * stride + x];
+      };
+      let best: { x: number; y: number; width: number; height: number; score: number } | null = null;
+      const widthFractions = [0.08, 0.10, 0.12, 0.14, 0.16, 0.18, 0.20];
+      const heightFractions = [0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24, 0.26, 0.28];
+      for (const widthFraction of widthFractions) {
+        for (const heightFraction of heightFractions) {
+          const candidateWidth = Math.round(scanWidth * widthFraction);
+          const candidateHeight = Math.round(scanHeight * heightFraction);
+          const aspect = candidateWidth / candidateHeight;
+          if (aspect < 0.42 || aspect > 0.95) continue;
+          for (let y = Math.round(scanHeight * 0.01); y + candidateHeight < scanHeight * 0.39; y += Math.max(8, Math.round(scanHeight * 0.015))) {
+            for (let x = Math.round(scanWidth * 0.015); x + candidateWidth < scanWidth * 0.97; x += Math.max(8, Math.round(scanWidth * 0.015))) {
+              const area = candidateWidth * candidateHeight;
+              const saturation = sumRect(satIntegral, x, y, candidateWidth, candidateHeight) / area;
+              if (saturation < 0.10) continue;
+              const mean = sumRect(grayIntegral, x, y, candidateWidth, candidateHeight) / area;
+              const variance = Math.max(0, sumRect(graySqIntegral, x, y, candidateWidth, candidateHeight) / area - mean * mean);
+              const deviation = Math.sqrt(variance);
+              if (deviation < 17) continue;
+              const areaBonus = Math.min(1, area / (scanWidth * scanHeight * 0.035));
+              const score = saturation * 0.70 + Math.min(1, deviation / 80) * 0.22 + areaBonus * 0.08;
+              if (!best || score > best.score) best = { x, y, width: candidateWidth, height: candidateHeight, score };
+            }
+          }
+        }
+      }
+      if (best && best.score >= 0.25) {
+        const marginX = Math.round(best.width * 0.08);
+        // Header portraits can begin just below a small top margin. If the
+        // strongest window touches the top band, shift the crop down to include
+        // the full portrait instead of excess page whitespace.
+        const portraitStartsAtTop = best.y < scanHeight * 0.04;
+        const cropTop = portraitStartsAtTop ? best.y - best.height * 0.04 : best.y - best.height * 0.08;
+        const cropBottom = best.y + best.height * (portraitStartsAtTop ? 1.30 : 1.08);
+        const left = Math.max(0, Math.floor((best.x - marginX) / scale));
+        const top = Math.max(0, Math.floor(cropTop / scale));
+        const right = Math.min(bitmap.width, Math.ceil((best.x + best.width + marginX) / scale));
+        const bottom = Math.min(bitmap.height, Math.ceil(cropBottom / scale));
+        const crop = document.createElement("canvas");
+        crop.width = right - left;
+        crop.height = bottom - top;
+        const cropContext = crop.getContext("2d");
+        if (cropContext && crop.width >= 80 && crop.height >= 80) {
+          cropContext.drawImage(bitmap, left, top, crop.width, crop.height, 0, 0, crop.width, crop.height);
+          addImage(crop, crop.width, crop.height);
+        }
+      }
+    } finally {
+      bitmap.close();
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0]?.url || "";
+  }
+
   if (file.name.toLowerCase().endsWith(".docx")) {
     const mammoth = await import("mammoth");
     const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, {
