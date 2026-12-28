@@ -160,8 +160,13 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   const phone = text.match(/(?:\+?\d[\d\s().-]{7,}\d)/)?.[0]?.trim() || "";
   const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s|]+/i)?.[0] || "";
-  const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!  const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s|]+/i)?.[0] || "";
   const website = text.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?/i)?.[0] || "";
+  const contactHeader = lines.slice(0, 14).find(line => (email && line.includes(email)) || (phone && line.includes(phone))) || "";
+  const location = contactHeader.split(/[|•·]/).map(clean).find(part =>
+    part && !/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(part) &&
+    !/(?:https?:\/\/|www\.|linkedin\.com)/i.test(part) &&
+    !/(?:\+?\d[\d\s().-]{7,}\d)/.test(part)
+  ) || "";
 
   // parseCV deliberately does not guess a name from the whole document.'()*+,;=%-]*)?/i)?.[0] || "";
   const contactHeader = lines.slice(0, 14).find(line => (email && line.includes(email)) || (phone && line.includes(phone))) || "";
