@@ -274,6 +274,7 @@ export async function extractCVName(file: File, extractedText = ""): Promise<str
   if (/^image\//i.test(file.type) || /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)) {
     return extractImageCVName(extractedText);
   }
+  const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
   if (isPdf) {
     const pdfjs = await import("pdfjs-dist");
     const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
@@ -510,7 +511,8 @@ export async function readImageCV(file: File): Promise<string> {
         if (text.length >= 80) return text;
       }
       const fallback = result.data.text?.trim() || "";
-      if (fallback.length >= 80) return fallback;
+      const alignedFallback = alignImageExperienceDates(fallback.split(/\r?\n/)).join("\n").trim();
+      if (alignedFallback.length >= 80) return alignedFallback;
       throw new Error("Kandungan CV dalam gambar tidak dapat dibaca dengan jelas. Cuba gambar yang lebih tajam, lurus dan mempunyai pencahayaan yang baik.");
     } finally {
       await worker.terminate();
