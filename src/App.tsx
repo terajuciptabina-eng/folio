@@ -334,7 +334,7 @@ export default function App() {
       const raw=await response.text();
       let data:any={};
       try{data=raw?JSON.parse(raw):{};}catch{throw new Error("The payment service returned an unreadable response. Please try again.");}
-      if(!response.ok)throw new Error(data.error||`Payment service error (${response.status}). Please try again.`);
+      if(!response.ok){const diagnostic=data.diagnostic;const detail=diagnostic?` PayPal diagnostic: ${diagnostic.issue||"unknown issue"}; HTTP ${diagnostic.httpStatus||response.status}; mode ${diagnostic.mode||"unknown"}; currency ${diagnostic.currency||"unknown"}; reference ${diagnostic.debugId||"not provided"}.`:"";throw new Error((data.error||`Payment service error (${response.status}). Please try again.`)+detail);}
       const validUrl=typeof data.checkoutUrl==="string"&&/^https:\/\//i.test(data.checkoutUrl);
       const validProvider=paypal?/^https:\/\/(?:www\.)?(?:sandbox\.)?paypal\.com\//i.test(data.checkoutUrl||""):/^https:\/\/(?:dev\.)?toyyibpay\.com\//i.test(data.checkoutUrl||"");
       if(!validUrl||!validProvider)throw new Error(paypal?"PayPal did not return a valid approval link.":"ToyyibPay did not return a valid checkout link.");
