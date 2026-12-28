@@ -93,7 +93,7 @@ const dateRange = /(?:(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|M
 const isDateLine = (s: string) => dateRange.test(s) && s.length < 90;
 const isLikelyHeading = (s: string) => Boolean(headingKind(s));
 const isBullet = (s: string) => /^[•●▪◦‣*-]\s*/.test(s);
-const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|assistant|officer|specialist|coordinator|administrator|engineer|developer|designer|consultant|teacher|lecturer|analyst|cashier|operator|caddie|intern|technician|nurse|chef|sales|marketing|accountant|surveyor|leader|associate|representative|team member|staff)\b/i.test(s);
+const looksLikeRole = (s: string) => /\b(manager|supervisor|director|executive|assistant|officer|specialist|coordinator|administrator|engineer|developer|designer|consultant|teacher|lecturer|analyst|cashier|operator|caddie|intern|technician|nurse|chef|sales|marketing|accountant|receivable|crew|surveyor|leader|associate|representative|team member|staff)\b/i.test(s);
 
 function parseExperience(lines: string[]): Portfolio["experience"] {
   const records: Portfolio["experience"] = [];
@@ -254,23 +254,26 @@ const looksLikePersonName = (value: string) => {
  * This prevents a referee or contact name later in a two-column CV from becoming
  * the portfolio owner's name.
  */
+export function extractImageCVName(extractedText: string): string {
+  const candidates = extractedText.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 18);
+  // Prefer a complete Malaysian patronymic name, even when OCR joins the role
+  // or contact text to the same visual line.
+  for (const line of candidates) {
+    const patronymic = line.match(/\b([\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){0,3}\s+(?:BIN|BINTI|BT)\.?\s+[\p{L}][\p{L}'’-]+)\b/iu)?.[1];
+    if (patronymic && looksLikePersonName(patronymic)) return patronymic;
+    const words = line.replace(/[|•·]/g, " ").split(/\s+/).filter(Boolean);
+    for (let count = Math.min(6, words.length); count >= 2; count--) {
+      const candidate = words.slice(0, count).join(" ");
+      if (looksLikePersonName(candidate)) return candidate;
+    }
+  }
+  return "";
+}
+
 export async function extractCVName(file: File, extractedText = ""): Promise<string> {
   if (/^image\//i.test(file.type) || /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)) {
-    const candidates = extractedText.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 18);
-    // Prefer a complete Malaysian patronymic name, even when OCR joins the role
-    // or contact text to the same visual line.
-    for (const line of candidates) {
-      const patronymic = line.match(/\b([\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){0,3}\s+(?:BIN|BINTI|BT)\.?\s+[\p{L}][\p{L}'’-]+)\b/iu)?.[1];
-      if (patronymic && looksLikePersonName(patronymic)) return patronymic;
-      const words = line.replace(/[|•·]/g, " ").split(/\s+/).filter(Boolean);
-      for (let count = Math.min(6, words.length); count >= 2; count--) {
-        const candidate = words.slice(0, count).join(" ");
-        if (looksLikePersonName(candidate)) return candidate;
-      }
-    }
-    return "";
+    return extractImageCVName(extractedText);
   }
-  const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
   if (isPdf) {
     const pdfjs = await import("pdfjs-dist");
     const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
