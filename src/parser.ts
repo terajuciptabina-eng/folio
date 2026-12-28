@@ -168,14 +168,6 @@ export function parseCV(text: string, detectedName = ""): Portfolio {
     !/(?:\+?\d[\d\s().-]{7,}\d)/.test(part)
   ) || "";
 
-  // parseCV deliberately does not guess a name from the whole document.'()*+,;=%-]*)?/i)?.[0] || "";
-  const contactHeader = lines.slice(0, 14).find(line => (email && line.includes(email)) || (phone && line.includes(phone))) || "";
-  const location = contactHeader.split(/[|•·]/).map(clean).find(part =>
-    part && !/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(part) &&
-    !/(?:https?:\/\/|www\.|linkedin\.com)/i.test(part) &&
-    !/(?:\+?\d[\d\s().-]{7,}\d)/.test(part)
-  ) || "";
-
   // parseCV deliberately does not guess a name from the whole document.
   // Reference contacts and referees can contain perfectly valid human names.
   const name = normalizePersonName(detectedName);
