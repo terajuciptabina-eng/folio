@@ -601,7 +601,13 @@ export default {
       const premium = Boolean(sub?.status === "active" && sub.expires_at && new Date(sub.expires_at).getTime() > Date.now());
       return json({ account: { id: account.id, fullName: account.full_name, email: account.email, phone: account.phone }, premium, subscription: sub || null }, 200, origin);
     }
+    if (path === "/api/billing/options" && req.method === "GET") {
+      const country = String(req.headers.get("cf-ipcountry") || "XX").toUpperCase();
+      return json({ country, provider: country === "MY" ? "toyyibpay" : "paypal", currency: country === "MY" ? "MYR" : "USD", amount: country === "MY" ? "9.90" : "2.90", durationDays: 30 }, 200, origin);
+    }
     if (path === "/api/billing/paypal/create" && req.method === "POST") {
+      const country = String(req.headers.get("cf-ipcountry") || "XX").toUpperCase();
+      if (country === "MY") return json({ error: "PayPal checkout is available only outside Malaysia. Please use ToyyibPay." }, 403, origin);
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
       const account = await currentAccount(req, env);
       if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
@@ -669,7 +675,7 @@ export default {
         const amount = resource?.amount || {};
         const value = Number(amount.total ?? amount.value ?? NaN);
         const currency = String(amount.currency ?? amount.currency_code ?? "");
-        if (!saleId || !agreementId || currency !== "MYR" || !Number.isFinite(value) || Math.round(value * 100) !== 990) {
+        if (!saleId || !agreementId || currency !== "USD" || !Number.isFinite(value) || Math.round(value * 100) !== 290) {
           return new Response("Payment does not match Folio Premium pricing", { status: 400 });
         }
         const link = await env.DB.prepare("SELECT account_id FROM paypal_subscriptions WHERE subscription_id=?")
@@ -677,7 +683,7 @@ export default {
         if (!link) return new Response("Subscription not found", { status: 404 });
         const paymentId = crypto.randomUUID();
         const orderId = "PAYPAL-" + saleId.slice(0, 80);
-        await env.DB.prepare("INSERT OR IGNORE INTO payments (id,account_id,order_id,amount_sen,status,gateway_mode,gateway_provider,provider_transaction_id,paid_at) VALUES (?,?,?,990,'paid',?,'paypal',?,CURRENT_TIMESTAMP)")
+        await env.DB.prepare("INSERT OR IGNORE INTO payments (id,account_id,order_id,amount_sen,status,gateway_mode,gateway_provider,provider_transaction_id,paid_at) VALUES (?,?,?,290,'paid',?,'paypal',?,CURRENT_TIMESTAMP)")
           .bind(paymentId, link.account_id, orderId, String(env.PAYPAL_MODE || "sandbox").toLowerCase(), saleId).run();
         const payment = await env.DB.prepare("SELECT id FROM payments WHERE order_id=? AND status='paid' AND subscription_activated_at IS NULL")
           .bind(orderId).first<{ id: string }>();
@@ -691,6 +697,8 @@ export default {
     }
     if (path === "/api/billing/create" && req.method === "POST") {
       if (origin && origin !== allowedOrigin) return json({ error: "Origin not allowed." }, 403, origin);
+      const country = String(req.headers.get("cf-ipcountry") || "XX").toUpperCase();
+      if (country !== "MY") return json({ error: "ToyyibPay checkout is available only in Malaysia. Please use PayPal." }, 403, origin);
       const account = await currentAccount(req, env);
       if (!account) return json({ error: "Please sign in before subscribing." }, 401, origin);
       let checkoutBody: { phone?: string } = {};
