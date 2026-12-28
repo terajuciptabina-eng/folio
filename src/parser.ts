@@ -112,6 +112,13 @@ function parseExperience(lines: string[]): Portfolio["experience"] {
     const next = i + 1 < lines.length ? clean(lines[i + 1]) : "";
     let role = "";
     let company = companyOnDateLine;
+    // Raster OCR often puts the role/company heading and the right-aligned date
+    // on one visual row. Recover the explicit "Role - Company" structure.
+    const headingParts = companyOnDateLine.split(/\s+[-–—]\s+/);
+    if (headingParts.length === 2 && looksLikeRole(headingParts[0]) && headingParts[1].length > 1) {
+      role = headingParts[0].trim();
+      company = headingParts[1].trim();
+    }
 
     if (previous && looksLikeRole(previous) && !isBullet(previous) && !isContact(previous)) role = previous;
     else if (!company && previous && !isExperienceMarker(previous) && !isLikelyHeading(previous) && !isBullet(previous) && !isContact(previous)) company = previous;
@@ -248,6 +255,21 @@ const looksLikePersonName = (value: string) => {
  * the portfolio owner's name.
  */
 export async function extractCVName(file: File, extractedText = ""): Promise<string> {
+  if (/^image\//i.test(file.type) || /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)) {
+    const candidates = extractedText.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 18);
+    // Prefer a complete Malaysian patronymic name, even when OCR joins the role
+    // or contact text to the same visual line.
+    for (const line of candidates) {
+      const patronymic = line.match(/\b([\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){0,3}\s+(?:BIN|BINTI|BT)\.?\s+[\p{L}][\p{L}'’-]+)\b/iu)?.[1];
+      if (patronymic && looksLikePersonName(patronymic)) return patronymic;
+      const words = line.replace(/[|•·]/g, " ").split(/\s+/).filter(Boolean);
+      for (let count = Math.min(6, words.length); count >= 2; count--) {
+        const candidate = words.slice(0, count).join(" ");
+        if (looksLikePersonName(candidate)) return candidate;
+      }
+    }
+    return "";
+  }
   const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
   if (isPdf) {
     const pdfjs = await import("pdfjs-dist");
@@ -396,7 +418,81 @@ export async function extractCVPhoto(file: File): Promise<string> {
   return candidates[0]?.url || "";
 }
 
+
+/**
+ * OCR raster CVs at a high working resolution. Tesseract's line boxes are
+ * re-ordered by visual position so dates in a right-hand column stay aligned
+ * with the job heading on the same row.
+ */
+export async function readImageCV(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const maxDimension = 2800;
+    const scale = Math.min(3, maxDimension / Math.max(bitmap.width, bitmap.height), Math.max(1, 1800 / bitmap.width));
+    const width = Math.max(bitmap.width, Math.round(bitmap.width * scale));
+    const height = Math.max(bitmap.height, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Unable to prepare this CV image for reading.");
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, width, height);
+
+    // Normalize contrast without aggressive thresholding that can erase thin fonts.
+    const pixels = context.getImageData(0, 0, width, height);
+    const data = pixels.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const enhanced = Math.max(0, Math.min(255, (gray - 128) * 1.22 + 128));
+      data[i] = data[i + 1] = data[i + 2] = enhanced;
+    }
+    context.putImageData(pixels, 0, 0);
+
+    const { createWorker } = await import("tesseract.js");
+    const worker = await createWorker("eng+msa");
+    try {
+      const result = await worker.recognize(canvas);
+      const ocrLines = (result.data as any).lines as Array<{ text?: string; bbox?: { x0: number; y0: number; x1: number; y1: number } }> | undefined;
+      if (ocrLines?.length) {
+        const visualLines = ocrLines
+          .filter(line => line.text?.trim() && line.bbox)
+          .map(line => ({ text: clean(line.text || ""), ...line.bbox! }))
+          .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+        const rows: Array<{ y: number; height: number; parts: typeof visualLines }> = [];
+        for (const line of visualLines) {
+          const lineHeight = Math.max(1, line.y1 - line.y0);
+          let row = rows.find(candidate => Math.abs(candidate.y - line.y0) <= Math.max(8, Math.min(candidate.height, lineHeight) * 0.55));
+          if (!row) {
+            row = { y: line.y0, height: lineHeight, parts: [] };
+            rows.push(row);
+          }
+          row.parts.push(line);
+          row.y = Math.min(row.y, line.y0);
+          row.height = Math.max(row.height, lineHeight);
+        }
+        const ordered = rows.sort((a, b) => a.y - b.y).map(row =>
+          row.parts.sort((a, b) => a.x0 - b.x0).map(part => part.text).join("  ").trim()
+        ).filter(Boolean);
+        const text = ordered.join("\n").trim();
+        if (text.length >= 80) return text;
+      }
+      const fallback = result.data.text?.trim() || "";
+      if (fallback.length >= 80) return fallback;
+      throw new Error("Kandungan CV dalam gambar tidak dapat dibaca dengan jelas. Cuba gambar yang lebih tajam, lurus dan mempunyai pencahayaan yang baik.");
+    } finally {
+      await worker.terminate();
+    }
+  } finally {
+    bitmap.close();
+  }
+}
+
 export async function readCV(file: File): Promise<string> {
+  if (/^image\//i.test(file.type) || /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(file.name)) {
+    return readImageCV(file);
+  }
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
     const pdfjs = await import("pdfjs-dist");
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
