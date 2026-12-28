@@ -654,11 +654,12 @@ export default {
             }
           })
         });
-        const data = await response.json() as { id?: string; status?: string; links?: Array<{ rel?: string; href?: string }> };
+        const data = await response.json() as { id?: string; status?: string; name?: string; message?: string; debug_id?: string; details?: Array<{ issue?: string; description?: string }> ; links?: Array<{ rel?: string; href?: string }> };
         const approval = data.links?.find(link => link.rel === "approve")?.href;
         if (!response.ok || !data.id || !approval || !/^https:\/\//i.test(approval)) {
-          console.error("Folio PayPal subscription creation failed", { status: response.status, paypalStatus: data.status || "unknown" });
-          return json({ error: "PayPal could not create the subscription. Check the PayPal plan and API credentials." }, 502, origin);
+          const paypalIssue = data.details?.map(item => item.issue).filter(Boolean).join(", ") || data.name || "UNKNOWN";
+          console.error("Folio PayPal subscription creation failed", { status: response.status, paypalStatus: data.status || "unknown", paypalIssue, debugId: data.debug_id || "none", currency, planConfigured: Boolean(paypalPlanId), mode: String(env.PAYPAL_MODE || "sandbox").toLowerCase() });
+          return json({ error: "PayPal subscription creation failed.", diagnostic: { httpStatus: response.status, issue: paypalIssue, debugId: data.debug_id || null, mode: String(env.PAYPAL_MODE || "sandbox").toLowerCase(), currency } }, 502, origin);
         }
         await env.DB.prepare("INSERT INTO paypal_subscriptions (account_id,subscription_id,status,currency,amount_minor) VALUES (?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET subscription_id=excluded.subscription_id,status=excluded.status,currency=excluded.currency,amount_minor=excluded.amount_minor,updated_at=CURRENT_TIMESTAMP")
           .bind(account.id,data.id,data.status||"APPROVAL_PENDING",currency,amountMinor).run();
