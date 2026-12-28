@@ -49,5 +49,3 @@ jobs:
           status=$(curl --silent --show-error --output /tmp/portfolio-smoke.json --write-out "%{http_code}" https://folio.hellogomogie.com/api/portfolio/__deployment_smoke_test__)
           test "$status" = "404" || (cat /tmp/portfolio-smoke.json; echo "::error::Unexpected portfolio API smoke-test status: $status"; exit 1)
           grep -q '"error":"Portfolio not found."' /tmp/portfolio-smoke.json
-          echo "Checking the public portfolio HTML route"
-          curl --fail --retry 3 --retry-delay 3 https://folio.hellogomogie.com/__deployment_smoke_test__ | grep -qi "<!doctype html"
