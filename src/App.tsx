@@ -330,7 +330,7 @@ export default function App() {
       try{data=raw?JSON.parse(raw):{};}catch{throw new Error("The payment service returned an unreadable response. Please try again.");}
       if(!response.ok)throw new Error(data.error||`Payment service error (${response.status}). Please try again.`);
       const validUrl=typeof data.checkoutUrl==="string"&&/^https:\/\//i.test(data.checkoutUrl);
-      const validProvider=paypal?/^https:\/\/(?:www\.)?paypal\.com\//i.test(data.checkoutUrl||""):/^https:\/\/(?:dev\.)?toyyibpay\.com\//i.test(data.checkoutUrl||"");
+      const validProvider=paypal?/^https:\/\/(?:www\.)?(?:sandbox\.)?paypal\.com\//i.test(data.checkoutUrl||""):/^https:\/\/(?:dev\.)?toyyibpay\.com\//i.test(data.checkoutUrl||"");
       if(!validUrl||!validProvider)throw new Error(paypal?"PayPal did not return a valid approval link.":"ToyyibPay did not return a valid checkout link.");
       location.assign(data.checkoutUrl);
     } catch(err){
