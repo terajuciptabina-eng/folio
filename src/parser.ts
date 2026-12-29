@@ -434,33 +434,42 @@ export async function extractCVPhoto(file: File): Promise<string> {
               const deviation = Math.sqrt(variance);
               if (deviation < 15) continue;
               const areaBonus = Math.min(1, area / (scanWidth * scanHeight * 0.07));
-              const score = saturation * 0.45 + Math.min(1, deviation / 80) * 0.25 + areaBonus * 0.30;
+              const aspectBonus = Math.max(0.75, 1 - Math.abs(aspect - 0.75) * 0.20);
+              const score = (saturation * 0.45 + Math.min(1, deviation / 80) * 0.25 + areaBonus * 0.30) * aspectBonus;
               if (!best || score > best.score) best = { x, y, width: candidateWidth, height: candidateHeight, score };
             }
           }
         }
       }
       if (best && best.score >= 0.25) {
-        const marginX = Math.round(best.width * 0.08);
-        // Header portraits can begin just below a small top margin. If the
-        // strongest window touches the top band, shift the crop down to include
-        // the full portrait instead of excess page whitespace.
-        const portraitStartsAtTop = best.y < scanHeight * 0.04;
-        const cropTop = portraitStartsAtTop ? best.y - best.height * 0.04 : best.y - best.height * 0.08;
-        const cropBottom = best.y + best.height * (portraitStartsAtTop ? 1.30 : 1.08);
-        const left = Math.max(0, Math.floor((best.x - marginX) / scale));
-        const top = Math.max(0, Math.floor(cropTop / scale));
-        const right = Math.min(bitmap.width, Math.ceil((best.x + best.width + marginX) / scale));
-        const bottom = Math.min(bitmap.height, Math.ceil(cropBottom / scale));
+        // Centre the crop on the detected portrait's colour centroid. This
+        // avoids adjacent CV text and supports rectangular and circular photos.
+        let weightedX = 0, weightedY = 0, totalWeight = 0;
+        for (let y = best.y; y < best.y + best.height; y++) {
+          for (let x = best.x; x < best.x + best.width; x++) {
+            const offset = (y * scanWidth + x) * 4;
+            const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
+            const high = Math.max(red, green, blue), low = Math.min(red, green, blue);
+            const weight = high ? (high - low) / high : 0;
+            weightedX += x * weight;
+            weightedY += y * weight;
+            totalWeight += weight;
+          }
+        }
+        const centerX = totalWeight > 0 ? weightedX / totalWeight : best.x + best.width / 2;
+        const colorCenterY = totalWeight > 0 ? weightedY / totalWeight : best.y + best.height / 2;
+        const centerY = colorCenterY + best.height * 0.15;
+        const side = Math.max(1, Math.round(Math.min(best.width * 0.90, best.height * 0.78)));
+        const sourceSide = Math.round(side / scale);
+        const left = Math.max(0, Math.min(bitmap.width - sourceSide, Math.round((centerX - side / 2) / scale)));
+        const top = Math.max(0, Math.min(bitmap.height - sourceSide, Math.round((centerY - side / 2) / scale)));
         const crop = document.createElement("canvas");
-        crop.width = right - left;
-        crop.height = bottom - top;
+        crop.width = 480;
+        crop.height = 480;
         const cropContext = crop.getContext("2d");
-        if (cropContext && crop.width >= 80 && crop.height >= 80) {
-          cropContext.drawImage(bitmap, left, top, crop.width, crop.height, 0, 0, crop.width, crop.height);
-          // Bias the square crop slightly upward so portrait framing keeps
-          // the full head and face when the source CV photo is tall.
-          addImage(crop, crop.width, crop.height, 0.32);
+        if (cropContext && sourceSide >= 80 && left >= 0 && top >= 0) {
+          cropContext.drawImage(bitmap, left, top, sourceSide, sourceSide, 0, 0, 480, 480);
+          addImage(crop, crop.width, crop.height);
         }
       }
     } finally {
