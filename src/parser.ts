@@ -458,8 +458,8 @@ export async function extractCVPhoto(file: File): Promise<string> {
         }
         const centerX = totalWeight > 0 ? weightedX / totalWeight : best.x + best.width / 2;
         const colorCenterY = totalWeight > 0 ? weightedY / totalWeight : best.y + best.height / 2;
-        const centerY = colorCenterY + best.height * 0.15;
-        const side = Math.max(1, Math.round(Math.min(best.width * 0.90, best.height * 0.78)));
+        const centerY = colorCenterY + best.height * 0.02;
+        const side = Math.max(1, Math.round(Math.min(best.width * 0.82, best.height * 0.68)));
         const sourceSide = Math.round(side / scale);
         const left = Math.max(0, Math.min(bitmap.width - sourceSide, Math.round((centerX - side / 2) / scale)));
         const top = Math.max(0, Math.min(bitmap.height - sourceSide, Math.round((centerY - side / 2) / scale)));
