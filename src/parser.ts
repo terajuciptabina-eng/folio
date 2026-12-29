@@ -329,7 +329,7 @@ export async function extractCVName(file: File, extractedText = ""): Promise<str
 
 export async function extractCVPhoto(file: File): Promise<string> {
   const candidates: { url: string; score: number }[] = [];
-  const addImage = (source: CanvasImageSource, width: number, height: number) => {
+  const addImage = (source: CanvasImageSource, width: number, height: number, verticalBias = 0.5) => {
     if (width < 80 || height < 80 || width / height < 0.45 || width / height > 1.8) return;
 
     // PDF generators frequently embed empty black square XObjects as masks or
@@ -363,7 +363,7 @@ export async function extractCVPhoto(file: File): Promise<string> {
     const score = Math.min(width, height) * portraitBonus;
     const canvas = document.createElement("canvas");
     const side = Math.min(width, height);
-    const sx = Math.max(0, (width - side) / 2), sy = Math.max(0, (height - side) / 2);
+    const sx = Math.max(0, (width - side) / 2), sy = Math.max(0, (height - side) * Math.max(0, Math.min(1, verticalBias)));
     const out = 480;
     canvas.width = out; canvas.height = out;
     const ctx = canvas.getContext("2d");
@@ -413,25 +413,28 @@ export async function extractCVPhoto(file: File): Promise<string> {
           integral[y2 * stride + x] + integral[y * stride + x];
       };
       let best: { x: number; y: number; width: number; height: number; score: number } | null = null;
-      const widthFractions = [0.08, 0.10, 0.12, 0.14, 0.16, 0.18, 0.20];
-      const heightFractions = [0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24, 0.26, 0.28];
+      // CV portraits vary widely: rectangular headshots, circular portraits,
+      // and photos placed in either header column. Search larger windows so
+      // the detector scores the complete portrait instead of a saturated patch.
+      const widthFractions = [0.16, 0.18, 0.20, 0.22, 0.24, 0.26, 0.28, 0.30, 0.32];
+      const heightFractions = [0.18, 0.20, 0.22, 0.24, 0.26, 0.28, 0.30, 0.32];
       for (const widthFraction of widthFractions) {
         for (const heightFraction of heightFractions) {
           const candidateWidth = Math.round(scanWidth * widthFraction);
           const candidateHeight = Math.round(scanHeight * heightFraction);
           const aspect = candidateWidth / candidateHeight;
-          if (aspect < 0.42 || aspect > 0.95) continue;
-          for (let y = Math.round(scanHeight * 0.01); y + candidateHeight < scanHeight * 0.39; y += Math.max(8, Math.round(scanHeight * 0.015))) {
-            for (let x = Math.round(scanWidth * 0.015); x + candidateWidth < scanWidth * 0.97; x += Math.max(8, Math.round(scanWidth * 0.015))) {
+          if (aspect < 0.52 || aspect > 1.15) continue;
+          for (let y = Math.round(scanHeight * 0.01); y + candidateHeight < scanHeight * 0.40; y += Math.max(5, Math.round(scanHeight * 0.006))) {
+            for (let x = Math.round(scanWidth * 0.005); x + candidateWidth < scanWidth * 0.995; x += Math.max(5, Math.round(scanWidth * 0.006))) {
               const area = candidateWidth * candidateHeight;
               const saturation = sumRect(satIntegral, x, y, candidateWidth, candidateHeight) / area;
               if (saturation < 0.10) continue;
               const mean = sumRect(grayIntegral, x, y, candidateWidth, candidateHeight) / area;
               const variance = Math.max(0, sumRect(graySqIntegral, x, y, candidateWidth, candidateHeight) / area - mean * mean);
               const deviation = Math.sqrt(variance);
-              if (deviation < 17) continue;
-              const areaBonus = Math.min(1, area / (scanWidth * scanHeight * 0.035));
-              const score = saturation * 0.70 + Math.min(1, deviation / 80) * 0.22 + areaBonus * 0.08;
+              if (deviation < 15) continue;
+              const areaBonus = Math.min(1, area / (scanWidth * scanHeight * 0.07));
+              const score = saturation * 0.45 + Math.min(1, deviation / 80) * 0.25 + areaBonus * 0.30;
               if (!best || score > best.score) best = { x, y, width: candidateWidth, height: candidateHeight, score };
             }
           }
@@ -455,7 +458,9 @@ export async function extractCVPhoto(file: File): Promise<string> {
         const cropContext = crop.getContext("2d");
         if (cropContext && crop.width >= 80 && crop.height >= 80) {
           cropContext.drawImage(bitmap, left, top, crop.width, crop.height, 0, 0, crop.width, crop.height);
-          addImage(crop, crop.width, crop.height);
+          // Bias the square crop slightly upward so portrait framing keeps
+          // the full head and face when the source CV photo is tall.
+          addImage(crop, crop.width, crop.height, 0.32);
         }
       }
     } finally {
