@@ -481,8 +481,11 @@ export async function extractCVPhoto(file: File): Promise<string> {
         // face, including portraits with pale hijabs and white circular frames.
         let skinX = 0, skinY = 0, skinCount = 0;
         let skinMinX = scanWidth, skinMaxX = 0, skinMinY = scanHeight, skinMaxY = 0;
-        for (let y = 0; y < Math.round(scanHeight * 0.32); y++) {
-          for (let x = 0; x < scanWidth; x++) {
+        // Restrict skin sampling to the detected portrait window. Scanning
+        // the entire page header also picks up skin-like pixels in text/icons
+        // and can expand the crop back to the size of the whole CV page.
+        for (let y = best.y; y < best.y + best.height; y++) {
+          for (let x = best.x; x < best.x + best.width; x++) {
             const offset = (y * scanWidth + x) * 4;
             const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
             const skin = red > 55 && green > red * 0.38 && green < red * 0.98 &&
