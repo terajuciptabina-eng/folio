@@ -337,7 +337,7 @@ export async function extractCVName(file: File, extractedText = ""): Promise<str
     const candidate = candidates[0]?.text || "";
     if (candidate) return normalizePersonName(candidate);
     const fallback = extractedText.split(/\r?\n/).map(clean).filter(Boolean).filter(looksLikePersonName);
-    return fallback[0] || "";
+    return fallback[0] ? normalizePersonName(fallback[0]) : "";
   }
   if (file.name.toLowerCase().endsWith(".docx")) {
     const mammoth = await import("mammoth");
@@ -477,9 +477,28 @@ export async function extractCVPhoto(file: File): Promise<string> {
         // Use the selected window centre rather than a colour centroid: pale
         // portraits have very little saturation, while dark sidebars can skew
         // colour centroids away from the actual face.
-        const centerX = best.x + best.width / 2;
-        const centerY = best.y + best.height / 2;
-        const side = Math.max(1, Math.round(Math.min(best.width, best.height) * 1.04));
+        // Locate skin-tone pixels in the header to centre the crop on the
+        // face, including portraits with pale hijabs and white circular frames.
+        let skinX = 0, skinY = 0, skinCount = 0;
+        let skinMinX = scanWidth, skinMaxX = 0, skinMinY = scanHeight, skinMaxY = 0;
+        for (let y = 0; y < Math.round(scanHeight * 0.32); y++) {
+          for (let x = 0; x < scanWidth; x++) {
+            const offset = (y * scanWidth + x) * 4;
+            const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
+            const skin = red > 55 && green > red * 0.38 && green < red * 0.98 &&
+              blue > red * 0.20 && blue < green * 1.30 && red - green > 6 && green - blue > 2;
+            if (!skin) continue;
+            skinX += x; skinY += y; skinCount++;
+            skinMinX = Math.min(skinMinX, x); skinMaxX = Math.max(skinMaxX, x);
+            skinMinY = Math.min(skinMinY, y); skinMaxY = Math.max(skinMaxY, y);
+          }
+        }
+        const hasFaceRegion = skinCount > Math.max(250, scanWidth * scanHeight * 0.001);
+        const centerX = hasFaceRegion ? skinX / skinCount : best.x + best.width / 2;
+        const centerY = hasFaceRegion ? skinY / skinCount : best.y + best.height / 2;
+        const faceWidth = hasFaceRegion ? skinMaxX - skinMinX + 1 : best.width;
+        const faceHeight = hasFaceRegion ? skinMaxY - skinMinY + 1 : best.height;
+        const side = Math.max(1, Math.round(Math.max(faceWidth, faceHeight) * (hasFaceRegion ? 1.22 : 1.10)));
         const sourceSide = Math.round(side / scale);
         const left = Math.max(0, Math.min(bitmap.width - sourceSide, Math.round((centerX - side / 2) / scale)));
         const top = Math.max(0, Math.min(bitmap.height - sourceSide, Math.round((centerY - side / 2) / scale)));
