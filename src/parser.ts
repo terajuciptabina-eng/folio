@@ -23,10 +23,10 @@ export const normalizePersonName = (value: string) => {
       words.splice(i + 1, 2, words[i + 1] + words[i + 2]);
     }
   }
-  return words.map(word => {
-    if (/^(bt|bin|binti)$/i.test(word)) return word.toUpperCase();
-    return word.toLowerCase().replace(/(^|[-'])\p{L}/gu, match => match.toUpperCase());
-  }).join(" ");
+  // Use standard title case for Malay patronymics: "Binti", not "BINTI".
+  return words.map(word =>
+    word.toLowerCase().replace(/(^|[-'])\p{L}/gu, match => match.toUpperCase())
+  ).join(" ");
 };
 
 const formatProfessionalTitle = (value: string) => value
@@ -261,17 +261,40 @@ const looksLikePersonName = (value: string) => {
  * the portfolio owner's name.
  */
 export function extractImageCVName(extractedText: string): string {
-  const candidates = extractedText.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 18);
-  // Prefer a complete Malaysian patronymic name, even when OCR joins the role
-  // or contact text to the same visual line.
-  for (const line of candidates) {
-    const patronymic = line.match(/\b([\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){0,3}\s+(?:BIN|BINTI|BT)\.?\s+[\p{L}][\p{L}'’-]+)\b/iu)?.[1];
-    if (patronymic && looksLikePersonName(patronymic)) return patronymic;
-    const words = line.replace(/[|•·]/g, " ").split(/\s+/).filter(Boolean);
-    for (let count = Math.min(6, words.length); count >= 2; count--) {
-      const candidate = words.slice(0, count).join(" ");
-      if (looksLikePersonName(candidate)) return candidate;
+  const lines = extractedText.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 18);
+  const stripContact = (value: string) => value
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig, " ")
+    .replace(/(?:\+?\d[\d\s().-]{7,}\d)/g, " ")
+    .replace(/[|•·@]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // OCR frequently puts the first and last parts of a large name on separate
+  // lines because the phone/email are aligned on the same header row.
+  for (let i = 0; i < lines.length; i++) {
+    const line = stripContact(lines[i]);
+    const match = line.match(/\b([\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){0,3}\s+(?:BIN|BINTI|BT)\.?\s+[\p{L}][\p{L}'’-]+)\b/iu);
+    if (match) {
+      let fullName = match[1];
+      const preceding: string[] = [];
+      for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
+        const fragment = stripContact(lines[j]);
+        if (!fragment || !looksLikePersonName(fragment)) continue;
+        if (fragment.split(/\s+/).length > 3) continue;
+        preceding.unshift(fragment);
+      }
+      if (preceding.length && (preceding.join(" ") + " " + fullName).split(/\s+/).length <= 6) {
+        fullName = preceding.join(" ") + " " + fullName;
+      }
+      return normalizePersonName(fullName);
     }
+  }
+
+  // Fallback: inspect only the header lines and normalize OCR casing.
+  for (const rawLine of lines) {
+    const line = stripContact(rawLine);
+    const candidate = line.match(/\b([\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){1,5})\b/u)?.[1];
+    if (candidate && looksLikePersonName(candidate)) return normalizePersonName(candidate);
   }
   return "";
 }
@@ -312,17 +335,15 @@ export async function extractCVName(file: File, extractedText = ""): Promise<str
       return { text: looksLikePersonName(combined) ? combined : row.text, size: row.size, y: row.y };
     }).filter(item => looksLikePersonName(item.text)).sort((x, y) => y.size - x.size || x.y - y.y);
     const candidate = candidates[0]?.text || "";
-    if (candidate) return candidate.toLowerCase()
-      .replace(/(^|[\s'-])([\p{L}])/gu, (_m, sep, letter) => sep + letter.toUpperCase())
-      .replace(/\b(Bin|Binti|Bt)\b/g, word => word.toUpperCase());
+    if (candidate) return normalizePersonName(candidate);
     const fallback = extractedText.split(/\r?\n/).map(clean).filter(Boolean).filter(looksLikePersonName);
-    return fallback[0] || "";
+    return fallback[0] ? normalizePersonName(fallback[0]) : "";
   }
   if (file.name.toLowerCase().endsWith(".docx")) {
     const mammoth = await import("mammoth");
     const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
     const candidates = result.value.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 20).filter(looksLikePersonName);
-    return candidates[0] || "";
+    return candidates[0] ? normalizePersonName(candidates[0]) : "";
   }
   return "";
 }
@@ -416,61 +437,68 @@ export async function extractCVPhoto(file: File): Promise<string> {
       // CV portraits vary widely: rectangular headshots, circular portraits,
       // and photos placed in either header column. Search larger windows so
       // the detector scores the complete portrait instead of a saturated patch.
-      const widthFractions = [0.16, 0.18, 0.20, 0.22, 0.24, 0.26, 0.28, 0.30, 0.32];
-      const heightFractions = [0.18, 0.20, 0.22, 0.24, 0.26, 0.28, 0.30, 0.32];
+      // Portraits can be small circular headshots on pale backgrounds. The
+      // previous saturation-heavy, large-window scan preferred coloured sidebars
+      // and missed low-saturation photos entirely.
+      const widthFractions = [0.10, 0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24, 0.26];
+      const heightFractions = [0.09, 0.11, 0.13, 0.15, 0.17, 0.19, 0.21, 0.23, 0.25];
       for (const widthFraction of widthFractions) {
         for (const heightFraction of heightFractions) {
           const candidateWidth = Math.round(scanWidth * widthFraction);
           const candidateHeight = Math.round(scanHeight * heightFraction);
           const aspect = candidateWidth / candidateHeight;
-          if (aspect < 0.52 || aspect > 1.15) continue;
-          for (let y = Math.round(scanHeight * 0.01); y + candidateHeight < scanHeight * 0.40; y += Math.max(5, Math.round(scanHeight * 0.006))) {
-            for (let x = Math.round(scanWidth * 0.005); x + candidateWidth < scanWidth * 0.995; x += Math.max(5, Math.round(scanWidth * 0.006))) {
+          if (aspect < 0.55 || aspect > 1.45) continue;
+          for (let y = Math.round(scanHeight * 0.005); y + candidateHeight < scanHeight * 0.31; y += Math.max(4, Math.round(scanHeight * 0.004))) {
+            for (let x = Math.round(scanWidth * 0.005); x + candidateWidth < scanWidth * 0.995; x += Math.max(4, Math.round(scanWidth * 0.004))) {
               const area = candidateWidth * candidateHeight;
               const saturation = sumRect(satIntegral, x, y, candidateWidth, candidateHeight) / area;
-              if (saturation < 0.10) continue;
               const mean = sumRect(grayIntegral, x, y, candidateWidth, candidateHeight) / area;
               const variance = Math.max(0, sumRect(graySqIntegral, x, y, candidateWidth, candidateHeight) / area - mean * mean);
               const deviation = Math.sqrt(variance);
-              if (deviation < 15) continue;
-              const areaBonus = Math.min(1, area / (scanWidth * scanHeight * 0.07));
-              const aspectBonus = Math.max(0.75, 1 - Math.abs(aspect - 0.75) * 0.20);
-              const score = (saturation * 0.45 + Math.min(1, deviation / 80) * 0.25 + areaBonus * 0.30) * aspectBonus;
+              if (deviation < 9) continue;
+              const areaBonus = Math.min(1, area / (scanWidth * scanHeight * 0.025));
+              const textureScore = Math.min(1, deviation / 70);
+              const colourScore = Math.min(1, saturation / 0.20);
+              const centerX = (x + candidateWidth / 2) / scanWidth;
+              const centerY = (y + candidateHeight / 2) / scanHeight;
+              // CV headshots are commonly aligned to either outer edge of the
+              // header. Keep the right-hand layout supported as well as left.
+              const edgeDistance = Math.min(centerX, 1 - centerX);
+              const edgePrior = 0.72 + 0.28 * Math.exp(-Math.pow((edgeDistance - 0.13) / 0.17, 2));
+              const headerPrior = 0.25 + 0.75 * Math.exp(-Math.pow((centerY - 0.12) / 0.19, 2));
+              const aspectBonus = Math.max(0.78, 1 - Math.abs(aspect - 0.90) * 0.16);
+              const score = (colourScore * 0.15 + textureScore * 0.60 + areaBonus * 0.25) * edgePrior * headerPrior * aspectBonus;
               if (!best || score > best.score) best = { x, y, width: candidateWidth, height: candidateHeight, score };
             }
           }
         }
       }
       if (best && best.score >= 0.25) {
-        // Centre the crop on the detected portrait's colour centroid. This
-        // avoids adjacent CV text and supports rectangular and circular photos.
-        let weightedX = 0, weightedY = 0, totalWeight = 0;
-        let redX = 0, redY = 0, redCount = 0;
-        for (let y = best.y; y < best.y + best.height; y++) {
-          for (let x = best.x; x < best.x + best.width; x++) {
+        // Use the selected window centre rather than a colour centroid: pale
+        // portraits have very little saturation, while dark sidebars can skew
+        // colour centroids away from the actual face.
+        // Locate skin-tone pixels in the header to centre the crop on the
+        // face, including portraits with pale hijabs and white circular frames.
+        let skinX = 0, skinY = 0, skinCount = 0;
+        let skinMinX = scanWidth, skinMaxX = 0, skinMinY = scanHeight, skinMaxY = 0;
+        for (let y = 0; y < Math.round(scanHeight * 0.32); y++) {
+          for (let x = 0; x < scanWidth; x++) {
             const offset = (y * scanWidth + x) * 4;
             const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
-            const high = Math.max(red, green, blue), low = Math.min(red, green, blue);
-            const weight = high ? (high - low) / high : 0;
-            weightedX += x * weight;
-            weightedY += y * weight;
-            totalWeight += weight;
-            if (red > green * 1.12 && red > blue * 1.12 && red > 55) {
-              redX += x;
-              redY += y;
-              redCount++;
-            }
+            const skin = red > 55 && green > red * 0.38 && green < red * 0.98 &&
+              blue > red * 0.20 && blue < green * 1.30 && red - green > 6 && green - blue > 2;
+            if (!skin) continue;
+            skinX += x; skinY += y; skinCount++;
+            skinMinX = Math.min(skinMinX, x); skinMaxX = Math.max(skinMaxX, x);
+            skinMinY = Math.min(skinMinY, y); skinMaxY = Math.max(skinMaxY, y);
           }
         }
-        // Red-dominant pixels isolate common portrait backgrounds and hijabs
-        // from adjacent dark-blue sidebars; otherwise fall back to colourfulness.
-        const useRedCentroid = redCount > best.width * best.height * 0.03;
-        const centerX = useRedCentroid ? redX / redCount :
-          totalWeight > 0 ? weightedX / totalWeight : best.x + best.width / 2;
-        const colorCenterY = useRedCentroid ? redY / redCount :
-          totalWeight > 0 ? weightedY / totalWeight : best.y + best.height / 2;
-        const centerY = colorCenterY + best.height * 0.05;
-        const side = Math.max(1, Math.round(Math.min(best.width * 0.82, best.height * 0.68)));
+        const hasFaceRegion = skinCount > Math.max(250, scanWidth * scanHeight * 0.001);
+        const centerX = hasFaceRegion ? skinX / skinCount : best.x + best.width / 2;
+        const centerY = hasFaceRegion ? skinY / skinCount : best.y + best.height / 2;
+        const faceWidth = hasFaceRegion ? skinMaxX - skinMinX + 1 : best.width;
+        const faceHeight = hasFaceRegion ? skinMaxY - skinMinY + 1 : best.height;
+        const side = Math.max(1, Math.round(Math.max(faceWidth, faceHeight) * (hasFaceRegion ? 1.22 : 1.10)));
         const sourceSide = Math.round(side / scale);
         const left = Math.max(0, Math.min(bitmap.width - sourceSide, Math.round((centerX - side / 2) / scale)));
         const top = Math.max(0, Math.min(bitmap.height - sourceSide, Math.round((centerY - side / 2) / scale)));

@@ -21,7 +21,7 @@ describe("parseCV multi-format regression", () => {
       "QUANTITY SURVEYOR"
     ].join("\n");
     const result = parseCV(cv, "NUR A TIKAH BT RAKMAN");
-    expect(result.name).toBe("Nur Atikah BT Rakman");
+    expect(result.name).toBe("Nur Atikah Bt Rakman");
     expect(result.headline).toBe("Quantity Surveyor");
   });
 

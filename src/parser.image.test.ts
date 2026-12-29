@@ -3,7 +3,17 @@ import { alignImageExperienceDates, extractImageCVName, parseCV } from "./parser
 
 describe("raster CV OCR extraction", () => {
   it("extracts the owner's Malaysian name when the role follows on the same OCR line", async () => {
-    expect(extractImageCVName("PUTERI NOOR HASHIMAH BINTI MUALLI ACCOUNTANT\nTiara Sendayan, Labu, Negeri Sembilan")).toBe("PUTERI NOOR HASHIMAH BINTI MUALLI");
+    expect(extractImageCVName("PUTERI NOOR HASHIMAH BINTI MUALLI ACCOUNTANT\nTiara Sendayan, Labu, Negeri Sembilan")).toBe("Puteri Noor Hashimah Binti Mualli");
+  });
+
+  it("joins split OCR header name lines and uses title case for Binti", () => {
+    const ocr = [
+      "NUR AMALIEN 016-529 8976",
+      "AIEYSA BINTI FAUZI amalienaieysa@gmail.com @",
+      "REAL ESTATE MANAGEMENT",
+      "SUMMARY"
+    ].join("\n");
+    expect(extractImageCVName(ocr)).toBe("Nur Amalien Aieysa Binti Fauzi");
   });
 
   it("keeps right-aligned employment dates with the matching role and company", () => {
