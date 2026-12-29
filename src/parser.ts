@@ -445,6 +445,7 @@ export async function extractCVPhoto(file: File): Promise<string> {
         // Centre the crop on the detected portrait's colour centroid. This
         // avoids adjacent CV text and supports rectangular and circular photos.
         let weightedX = 0, weightedY = 0, totalWeight = 0;
+        let redX = 0, redY = 0, redCount = 0;
         for (let y = best.y; y < best.y + best.height; y++) {
           for (let x = best.x; x < best.x + best.width; x++) {
             const offset = (y * scanWidth + x) * 4;
@@ -454,11 +455,21 @@ export async function extractCVPhoto(file: File): Promise<string> {
             weightedX += x * weight;
             weightedY += y * weight;
             totalWeight += weight;
+            if (red > green * 1.12 && red > blue * 1.12 && red > 55) {
+              redX += x;
+              redY += y;
+              redCount++;
+            }
           }
         }
-        const centerX = totalWeight > 0 ? weightedX / totalWeight : best.x + best.width / 2;
-        const colorCenterY = totalWeight > 0 ? weightedY / totalWeight : best.y + best.height / 2;
-        const centerY = colorCenterY + best.height * 0.02;
+        // Red-dominant pixels isolate common portrait backgrounds and hijabs
+        // from adjacent dark-blue sidebars; otherwise fall back to colourfulness.
+        const useRedCentroid = redCount > best.width * best.height * 0.03;
+        const centerX = useRedCentroid ? redX / redCount :
+          totalWeight > 0 ? weightedX / totalWeight : best.x + best.width / 2;
+        const colorCenterY = useRedCentroid ? redY / redCount :
+          totalWeight > 0 ? weightedY / totalWeight : best.y + best.height / 2;
+        const centerY = colorCenterY + best.height * 0.05;
         const side = Math.max(1, Math.round(Math.min(best.width * 0.82, best.height * 0.68)));
         const sourceSide = Math.round(side / scale);
         const left = Math.max(0, Math.min(bitmap.width - sourceSide, Math.round((centerX - side / 2) / scale)));
