@@ -481,8 +481,11 @@ export async function extractCVPhoto(file: File): Promise<string> {
         // face, including portraits with pale hijabs and white circular frames.
         let skinX = 0, skinY = 0, skinCount = 0;
         let skinMinX = scanWidth, skinMaxX = 0, skinMinY = scanHeight, skinMaxY = 0;
-        for (let y = 0; y < Math.round(scanHeight * 0.32); y++) {
-          for (let x = 0; x < scanWidth; x++) {
+        // Restrict skin sampling to the detected portrait window. Scanning
+        // the entire page header also picks up skin-like pixels in text/icons
+        // and can expand the crop back to the size of the whole CV page.
+        for (let y = best.y; y < best.y + best.height; y++) {
+          for (let x = best.x; x < best.x + best.width; x++) {
             const offset = (y * scanWidth + x) * 4;
             const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
             const skin = red > 55 && green > red * 0.38 && green < red * 0.98 &&
@@ -533,6 +536,30 @@ export async function extractCVPhoto(file: File): Promise<string> {
     const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
     for (let pageNo = 1; pageNo <= Math.min(pdf.numPages, 2); pageNo++) {
       const page = await pdf.getPage(pageNo);
+
+      // Scanned CV PDFs often contain the entire page as one large image XObject.
+      // Treating that page image as a portrait produces exactly the wrong result:
+      // a square crop of the whole CV appears in the portfolio hero. Render the
+      // page and reuse the raster header detector so it isolates the actual face.
+      try {
+        const viewport = page.getViewport({ scale: 1.5 });
+        const rendered = document.createElement("canvas");
+        rendered.width = Math.round(viewport.width);
+        rendered.height = Math.round(viewport.height);
+        const renderContext = rendered.getContext("2d");
+        if (renderContext) {
+          await page.render({ canvasContext: renderContext, viewport }).promise;
+          const blob = await new Promise<Blob | null>(resolve => rendered.toBlob(resolve, "image/png"));
+          if (blob) {
+            const pageImage = new File([blob], "folio-pdf-page.png", { type: "image/png" });
+            const pagePortrait = await extractCVPhoto(pageImage);
+            if (pagePortrait) return pagePortrait;
+          }
+        }
+      } catch (renderError) {
+        console.warn("Folio: rendered PDF portrait detection skipped.", renderError);
+      }
+
       const ops = await page.getOperatorList();
       const imageOps = new Set([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintInlineImageXObject]);
       for (let i = 0; i < ops.fnArray.length; i++) {
