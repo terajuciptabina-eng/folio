@@ -23,10 +23,10 @@ export const normalizePersonName = (value: string) => {
       words.splice(i + 1, 2, words[i + 1] + words[i + 2]);
     }
   }
-  return words.map(word => {
-    if (/^(bt|bin|binti)$/i.test(word)) return word.toUpperCase();
-    return word.toLowerCase().replace(/(^|[-'])\p{L}/gu, match => match.toUpperCase());
-  }).join(" ");
+  // Use standard title case for Malay patronymics: "Binti", not "BINTI".
+  return words.map(word =>
+    word.toLowerCase().replace(/(^|[-'])\p{L}/gu, match => match.toUpperCase())
+  ).join(" ");
 };
 
 const formatProfessionalTitle = (value: string) => value
@@ -261,17 +261,40 @@ const looksLikePersonName = (value: string) => {
  * the portfolio owner's name.
  */
 export function extractImageCVName(extractedText: string): string {
-  const candidates = extractedText.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 18);
-  // Prefer a complete Malaysian patronymic name, even when OCR joins the role
-  // or contact text to the same visual line.
-  for (const line of candidates) {
-    const patronymic = line.match(/\b([\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){0,3}\s+(?:BIN|BINTI|BT)\.?\s+[\p{L}][\p{L}'’-]+)\b/iu)?.[1];
-    if (patronymic && looksLikePersonName(patronymic)) return patronymic;
-    const words = line.replace(/[|•·]/g, " ").split(/\s+/).filter(Boolean);
-    for (let count = Math.min(6, words.length); count >= 2; count--) {
-      const candidate = words.slice(0, count).join(" ");
-      if (looksLikePersonName(candidate)) return candidate;
+  const lines = extractedText.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 18);
+  const stripContact = (value: string) => value
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig, " ")
+    .replace(/(?:\+?\d[\d\s().-]{7,}\d)/g, " ")
+    .replace(/[|•·@]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // OCR frequently puts the first and last parts of a large name on separate
+  // lines because the phone/email are aligned on the same header row.
+  for (let i = 0; i < lines.length; i++) {
+    const line = stripContact(lines[i]);
+    const match = line.match(/\b([\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){0,3}\s+(?:BIN|BINTI|BT)\.?\s+[\p{L}][\p{L}'’-]+)\b/iu);
+    if (match) {
+      let fullName = match[1];
+      const preceding: string[] = [];
+      for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
+        const fragment = stripContact(lines[j]);
+        if (!fragment || !looksLikePersonName(fragment)) continue;
+        if (fragment.split(/\s+/).length > 3) continue;
+        preceding.unshift(fragment);
+      }
+      if (preceding.length && (preceding.join(" ") + " " + fullName).split(/\s+/).length <= 6) {
+        fullName = preceding.join(" ") + " " + fullName;
+      }
+      return normalizePersonName(fullName);
     }
+  }
+
+  // Fallback: inspect only the header lines and normalize OCR casing.
+  for (const rawLine of lines) {
+    const line = stripContact(rawLine);
+    const candidate = line.match(/\b([\p{L}][\p{L}'’-]+(?:\s+[\p{L}][\p{L}'’-]+){1,5})\b/u)?.[1];
+    if (candidate && looksLikePersonName(candidate)) return normalizePersonName(candidate);
   }
   return "";
 }
@@ -312,9 +335,7 @@ export async function extractCVName(file: File, extractedText = ""): Promise<str
       return { text: looksLikePersonName(combined) ? combined : row.text, size: row.size, y: row.y };
     }).filter(item => looksLikePersonName(item.text)).sort((x, y) => y.size - x.size || x.y - y.y);
     const candidate = candidates[0]?.text || "";
-    if (candidate) return candidate.toLowerCase()
-      .replace(/(^|[\s'-])([\p{L}])/gu, (_m, sep, letter) => sep + letter.toUpperCase())
-      .replace(/\b(Bin|Binti|Bt)\b/g, word => word.toUpperCase());
+    if (candidate) return normalizePersonName(candidate);
     const fallback = extractedText.split(/\r?\n/).map(clean).filter(Boolean).filter(looksLikePersonName);
     return fallback[0] || "";
   }
@@ -322,7 +343,7 @@ export async function extractCVName(file: File, extractedText = ""): Promise<str
     const mammoth = await import("mammoth");
     const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
     const candidates = result.value.split(/\r?\n/).map(clean).filter(Boolean).slice(0, 20).filter(looksLikePersonName);
-    return candidates[0] || "";
+    return candidates[0] ? normalizePersonName(candidates[0]) : "";
   }
   return "";
 }
